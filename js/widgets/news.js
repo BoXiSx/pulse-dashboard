@@ -1,0 +1,147 @@
+// ==================== DAILY NEWS FEED WIDGET ====================
+
+import { store, saveState } from '../state.js';
+import { escapeHTML, showToast, timeAgo } from '../utils.js';
+import { syncWithGoogleSheets } from '../sheets-api.js';
+
+export function renderNews() {
+  const { state } = store;
+  const filterBar = document.getElementById('news-filter-bar');
+  const listEl = document.getElementById('news-list');
+
+  const sources = ['All', ...state.feeds.map((f) => f.name)];
+  if (!sources.includes(store.activeNewsFilter)) store.activeNewsFilter = 'All';
+
+  filterBar.innerHTML = sources.map((src) => {
+    const isActive = store.activeNewsFilter === src;
+    const safeJsSrc = escapeHTML(src.replace(/\\/g, '\\\\').replace(/'/g, "\\'"));
+    return `
+      <button type="button" onclick="setNewsFilter('${safeJsSrc}')"
+        class="px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition ${
+          isActive
+            ? 'bg-cyan-600 text-white shadow-sm'
+            : 'bg-slate-100 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+        }">
+        ${escapeHTML(src)}
+      </button>
+    `;
+  }).join('');
+
+  const articles = (state.cachedArticles || []).filter(
+    (a) => store.activeNewsFilter === 'All' || a.source === store.activeNewsFilter
+  );
+  document.getElementById('kpi-news-count').textContent = `${(state.cachedArticles || []).length} articles`;
+  document.getElementById('kpi-news-sources').textContent = `${state.feeds.length} sites watched`;
+
+  if (!articles.length) {
+    listEl.innerHTML = `
+      <div class="p-8 text-center text-sm text-slate-400">
+        No headlines yet. Click the refresh icon or add your favorite RSS sites via <strong>Sites</strong>.
+      </div>
+    `;
+    return;
+  }
+
+  listEl.innerHTML = articles.map((art) => `
+    <a href="${escapeHTML(art.link)}" target="_blank" rel="noopener noreferrer"
+      class="block px-5 py-3.5 hover:bg-slate-50/90 dark:hover:bg-slate-800/40 transition group">
+      <div class="flex items-center justify-between gap-2 mb-1">
+        <span class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider bg-cyan-500/10 text-cyan-600 dark:text-cyan-400">
+          ${escapeHTML(art.source)}
+        </span>
+        <span class="text-[11px] text-slate-400 tabular-nums">${escapeHTML(timeAgo(art.pubDate))}</span>
+      </div>
+      <h3 class="text-sm font-semibold text-slate-800 dark:text-slate-100 group-hover:text-cyan-600 dark:group-hover:text-cyan-400 transition leading-snug">
+        ${escapeHTML(art.title)}
+      </h3>
+    </a>
+  `).join('');
+}
+
+export function setNewsFilter(source) {
+  store.activeNewsFilter = source;
+  renderNews();
+}
+
+export function renderFeedsManageList() {
+  const container = document.getElementById('feeds-manage-list');
+  if (!store.state.feeds.length) {
+    container.innerHTML = `<p class="text-xs text-slate-400 text-center py-4">No news sites watched yet.</p>`;
+    return;
+  }
+  container.innerHTML = store.state.feeds.map((f) => `
+    <div class="flex items-center justify-between gap-3 p-3 rounded-xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200/70 dark:border-slate-800">
+      <div class="min-w-0">
+        <div class="text-xs font-bold truncate">${escapeHTML(f.name)}</div>
+        <div class="text-[11px] text-slate-400 truncate">${escapeHTML(f.url)}</div>
+      </div>
+      <button type="button" onclick="deleteFeed('${f.id}')" title="Remove Site"
+        class="p-1.5 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 shrink-0 transition">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+      </button>
+    </div>
+  `).join('');
+}
+
+export function deleteFeed(id) {
+  store.state.feeds = store.state.feeds.filter((f) => f.id !== id);
+  saveState();
+  renderFeedsManageList();
+  renderNews();
+  showToast('Site removed.', 'info');
+  if ((store.state.settings.sheetsWebAppUrl || '').trim()) {
+    syncWithGoogleSheets('push', false);
+  }
+}
+
+export async function fetchAllNews(silent = false) {
+  const { state } = store;
+  const icon = document.getElementById('icon-refresh-news');
+  if (icon) icon.classList.add('animate-spin');
+
+  try {
+    if ((state.settings.sheetsWebAppUrl || '').trim()) {
+      await syncWithGoogleSheets('pull', !silent);
+      return;
+    }
+
+    if (!state.feeds.length) {
+      renderNews();
+      return;
+    }
+
+    const fetched = [];
+    await Promise.all(state.feeds.map(async (feed) => {
+      try {
+        const res = await fetch(`https://api.rss2json.com/v1/api.json?rss_url=${encodeURIComponent(feed.url)}`);
+        if (!res.ok) return;
+        const data = await res.json();
+        if (data && data.status === 'ok' && Array.isArray(data.items)) {
+          data.items.slice(0, 6).forEach((item, idx) => {
+            fetched.push({
+              id: `${feed.id}-${idx}`,
+              source: feed.name,
+              title: (item.title || 'Untitled').replace(/<[^>]*>/g, '').trim(),
+              link: item.link || feed.url,
+              pubDate: item.pubDate || new Date().toISOString()
+            });
+          });
+        }
+      } catch (err) {}
+    }));
+
+    if (fetched.length > 0) {
+      fetched.sort((a, b) => new Date(b.pubDate) - new Date(a.pubDate));
+      state.cachedArticles = fetched;
+      saveState();
+      renderNews();
+      if (!silent) showToast(`Fetched ${fetched.length} fresh headlines!`, 'success');
+    } else if (!silent) {
+      showToast('Could not fetch RSS feeds here — connect Google Sheets for CORS-free news!', 'info');
+    }
+  } finally {
+    setTimeout(() => {
+      if (icon) icon.classList.remove('animate-spin');
+    }, 450);
+  }
+}

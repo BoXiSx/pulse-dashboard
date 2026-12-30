@@ -1,0 +1,900 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover" />
+  <meta name="description" content="Personal command center for stocks, savings, daily news, birthdays, meniny, and tasks synced with Google Sheets." />
+  <meta name="theme-color" content="#0b1120" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Pulse" />
+  <title>Pulse — Personal Dashboard</title>
+
+  <!-- PWA Manifest & App Icons -->
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg" />
+  <link rel="icon" type="image/png" sizes="32x32" href="./icons/favicon-32.png" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png" />
+
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+          },
+          colors: {
+            canvas: {
+              dark: '#090e1a',
+              card: '#111827',
+              elevated: '#1a2335',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- Custom App & PWA Styles -->
+  <link rel="stylesheet" href="./css/styles.css" />
+</head>
+
+<body class="bg-slate-50 text-slate-900 dark:bg-canvas-dark dark:text-slate-100 font-sans antialiased min-h-screen overflow-x-hidden transition-colors duration-200 selection:bg-indigo-500/30">
+
+  <!-- Ambient Top Background Glow -->
+  <div class="fixed inset-x-0 top-0 h-80 pointer-events-none overflow-hidden -z-10">
+    <div class="absolute -top-32 left-1/2 -translate-x-1/2 w-[90vw] max-w-4xl h-64 bg-gradient-to-r from-indigo-600/15 via-cyan-500/10 to-violet-600/15 dark:from-indigo-500/20 dark:via-cyan-400/10 dark:to-fuchsia-500/15 blur-3xl rounded-full"></div>
+  </div>
+
+  <!-- Top Sticky Navigation Bar -->
+  <header class="sticky top-0 z-30 backdrop-blur-xl bg-white/80 dark:bg-canvas-dark/80 border-b border-slate-200/80 dark:border-slate-800/80">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
+      <!-- Brand Identity & Live Greeting -->
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-10 h-10 rounded-2xl bg-gradient-to-br from-indigo-500 via-violet-500 to-cyan-500 flex items-center justify-center shadow-lg shadow-indigo-500/25 shrink-0">
+          <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 12h4l3-8 4 16 3-8h4" />
+          </svg>
+        </div>
+        <div class="min-w-0">
+          <div class="flex items-center gap-2">
+            <h1 class="text-base sm:text-lg font-bold tracking-tight truncate">Pulse</h1>
+            <span id="live-clock" class="hidden sm:inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 tabular-nums">
+              --:--
+            </span>
+          </div>
+          <p id="header-greeting" class="text-xs text-slate-500 dark:text-slate-400 truncate">Welcome back</p>
+        </div>
+      </div>
+
+      <!-- Action Controls -->
+      <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+        <button id="btn-install-pwa" type="button" title="Install Pulse App"
+          class="hidden inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-indigo-600 hover:bg-indigo-500 text-white shadow-md shadow-indigo-500/25 transition active:scale-95">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+          </svg>
+          <span class="hidden sm:inline">Install</span>
+        </button>
+
+        <button id="btn-open-sync" type="button" title="Google Drive Sync & Backup"
+          class="inline-flex items-center gap-2 px-3 py-2 rounded-xl text-xs sm:text-sm font-medium bg-slate-100 hover:bg-slate-200/80 dark:bg-slate-800/90 dark:hover:bg-slate-700/80 border border-slate-200/70 dark:border-slate-700/70 transition active:scale-95">
+          <span id="sync-status-dot" class="w-2 h-2 rounded-full bg-amber-400"></span>
+          <svg class="w-4 h-4 text-indigo-500 dark:text-indigo-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M9 19l3 3m0 0l3-3m-3 3V10" />
+          </svg>
+          <span class="hidden sm:inline">Drive Sync</span>
+        </button>
+
+        <button id="btn-open-settings" type="button" title="Customize Dashboard & API Keys"
+          class="p-2.5 rounded-xl bg-slate-100 hover:bg-slate-200/80 dark:bg-slate-800/90 dark:hover:bg-slate-700/80 border border-slate-200/70 dark:border-slate-700/70 text-slate-600 dark:text-slate-300 transition active:scale-95">
+          <svg class="w-4 h-4 sm:w-5 sm:h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+          </svg>
+        </button>
+
+        <button id="btn-toggle-theme" type="button" title="Toggle Dark / Light Mode"
+          class="p-2.5 rounded-xl bg-slate-100 hover:bg-slate-200/80 dark:bg-slate-800/90 dark:hover:bg-slate-700/80 border border-slate-200/70 dark:border-slate-700/70 text-slate-600 dark:text-slate-300 transition active:scale-95">
+          <svg id="icon-sun" class="w-4 h-4 sm:w-5 sm:h-5 hidden dark:block text-amber-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z" />
+          </svg>
+          <svg id="icon-moon" class="w-4 h-4 sm:w-5 sm:h-5 block dark:hidden text-indigo-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" />
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Dashboard Container -->
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 pb-20 space-y-6">
+
+    <!-- Top Quick Glance KPI Summary Strip -->
+    <section aria-label="Daily Overview" class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+      <!-- KPI 1: Portfolio Total -->
+      <div class="rounded-2xl p-4 bg-white dark:bg-canvas-card border border-slate-200/80 dark:border-slate-800/90 shadow-sm hover:border-indigo-500/40 transition animate-card">
+        <div class="flex items-center justify-between mb-2">
+          <span id="kpi-portfolio-label" class="text-xs font-medium text-slate-500 dark:text-slate-400">Portfolio Value</span>
+          <span class="p-1.5 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6" />
+            </svg>
+          </span>
+        </div>
+        <div id="kpi-portfolio-value" class="text-lg sm:text-2xl font-bold tracking-tight tabular-nums">€0.00</div>
+        <div id="kpi-portfolio-change" class="text-xs font-medium mt-1 text-emerald-500 tabular-nums">+0.00% today</div>
+        <div id="kpi-portfolio-split" class="hidden text-[11px] text-slate-400 mt-0.5 truncate tabular-nums"></div>
+      </div>
+
+      <!-- KPI 2: Next Celebration (Birthday or Name Day) -->
+      <div class="rounded-2xl p-4 bg-white dark:bg-canvas-card border border-slate-200/80 dark:border-slate-800/90 shadow-sm hover:border-pink-500/40 transition animate-card">
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-xs font-medium text-slate-500 dark:text-slate-400">Next Celebration</span>
+          <span class="p-1.5 rounded-lg bg-pink-500/10 text-pink-600 dark:text-pink-400">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M21 15.546c-.523 0-1.046.151-1.5.454a2.704 2.704 0 01-3 0 2.704 2.704 0 00-3 0 2.704 2.704 0 01-3 0 2.704 2.704 0 00-3 0 2.704 2.704 0 01-3 0 2.701 2.701 0 00-1.5-.454M9 6v2m3-2v2m3-2v2M9 3h.01M12 3h.01M15 3h.01M21 21v-7a2 2 0 00-2-2H5a2 2 0 00-2 2v7h18zm-3-9v-2a2 2 0 00-2-2H8a2 2 0 00-2 2v2h12z" />
+            </svg>
+          </span>
+        </div>
+        <div id="kpi-next-bday-name" class="text-lg sm:text-2xl font-bold tracking-tight truncate">--</div>
+        <div id="kpi-next-bday-countdown" class="text-xs font-medium mt-1 text-pink-500 truncate">No friends added</div>
+      </div>
+
+      <!-- KPI 3: Watched News Sites -->
+      <div class="rounded-2xl p-4 bg-white dark:bg-canvas-card border border-slate-200/80 dark:border-slate-800/90 shadow-sm hover:border-cyan-500/40 transition animate-card">
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-xs font-medium text-slate-500 dark:text-slate-400">Daily Feed</span>
+          <span class="p-1.5 rounded-lg bg-cyan-500/10 text-cyan-600 dark:text-cyan-400">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v1m2 13a2 2 0 01-2-2V7m2 13a2 2 0 002-2V9a2 2 0 00-2-2h-2m-4-3H9M7 16h6M7 8h6v4H7V8z" />
+            </svg>
+          </span>
+        </div>
+        <div id="kpi-news-count" class="text-lg sm:text-2xl font-bold tracking-tight tabular-nums">0 articles</div>
+        <div id="kpi-news-sources" class="text-xs font-medium mt-1 text-cyan-600 dark:text-cyan-400 truncate">0 sites watched</div>
+      </div>
+
+      <!-- KPI 4: Daily Focus Progress -->
+      <div class="rounded-2xl p-4 bg-white dark:bg-canvas-card border border-slate-200/80 dark:border-slate-800/90 shadow-sm hover:border-violet-500/40 transition animate-card">
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-xs font-medium text-slate-500 dark:text-slate-400">Daily Focus</span>
+          <span class="p-1.5 rounded-lg bg-violet-500/10 text-violet-600 dark:text-violet-400">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+          </span>
+        </div>
+        <div id="kpi-tasks-progress" class="text-lg sm:text-2xl font-bold tracking-tight tabular-nums">0 / 0</div>
+        <div class="w-full h-1.5 bg-slate-200 dark:bg-slate-800 rounded-full mt-2 overflow-hidden">
+          <div id="kpi-tasks-bar" class="h-full bg-gradient-to-r from-indigo-500 to-violet-500 rounded-full transition-all duration-300" style="width: 0%"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Main Bento Grid Layout -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+
+      <!-- LEFT / PRIMARY COLUMN (7 cols on Desktop) -->
+      <div class="lg:col-span-7 space-y-5">
+
+        <!-- WIDGET 1: STOCK PORTFOLIO & WATCHLIST -->
+        <section id="widget-stocks" class="rounded-3xl bg-white dark:bg-canvas-card border border-slate-200/80 dark:border-slate-800/90 shadow-sm overflow-hidden animate-card">
+          <div class="p-5 pb-4 flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800/80">
+            <div>
+              <div class="flex items-center gap-2">
+                <h2 class="text-base sm:text-lg font-bold tracking-tight">Stocks &amp; Portfolio</h2>
+                <span id="stock-mode-badge" class="px-2 py-0.5 text-[11px] font-semibold rounded-full bg-indigo-500/10 text-indigo-600 dark:text-indigo-400">
+                  Connecting...
+                </span>
+              </div>
+              <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Daily performance &amp; unrealized P&amp;L</p>
+            </div>
+            <div class="flex items-center gap-2">
+              <button id="btn-refresh-stocks" type="button" title="Refresh Stock Quotes"
+                class="p-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition active:scale-95">
+                <svg id="icon-refresh-stocks" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                </svg>
+              </button>
+              <button id="btn-import-t212" type="button" title="Quick Edit Holdings & Averages"
+                class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition active:scale-95">
+                <svg class="w-4 h-4 text-cyan-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M3 10h18M3 14h18m-9-4v8m-7 0h14a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
+                </svg>
+                <span class="hidden sm:inline">Bulk Edit</span>
+              </button>
+              <button id="btn-add-stock" type="button"
+                class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-indigo-600 hover:bg-indigo-500 text-white shadow-md shadow-indigo-500/20 transition active:scale-95">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+                </svg>
+                <span>Add Stock</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Offline / Cached Price Warning Banner -->
+          <div id="stock-sim-banner" class="hidden px-5 py-2.5 bg-amber-500/10 border-b border-amber-500/20 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-700 dark:text-amber-300">
+            <span>Showing cached prices — connect your <strong>Google Sheet</strong> for 100% reliable live EU/US prices.</span>
+            <button id="btn-banner-connect-sheets" type="button" class="px-2.5 py-1 rounded-lg font-semibold bg-amber-500/20 hover:bg-amber-500/30 text-amber-800 dark:text-amber-200 transition shrink-0">
+              Setup Sheet (2 min) &rarr;
+            </button>
+          </div>
+
+          <!-- Stock List Container -->
+          <div id="stocks-list" class="divide-y divide-slate-100 dark:divide-slate-800/70"></div>
+
+          <!-- Savings Accounts Subsection (Under Stocks & ETFs) -->
+          <div class="border-t border-slate-200/80 dark:border-slate-800/90">
+            <div class="px-5 py-3 bg-slate-50/70 dark:bg-slate-900/40 flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800/70">
+              <div class="flex items-center gap-2">
+                <span class="p-1 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                  </svg>
+                </span>
+                <h3 class="text-xs sm:text-sm font-bold tracking-tight">Savings Accounts</h3>
+                <span id="savings-subtotal-badge" class="hidden px-2 py-0.5 text-[11px] font-semibold rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 tabular-nums"></span>
+              </div>
+              <button id="btn-add-savings" type="button"
+                class="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white shadow-sm shadow-emerald-500/20 transition active:scale-95">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+                </svg>
+                <span>Add Savings</span>
+              </button>
+            </div>
+            <div id="savings-list" class="divide-y divide-slate-100 dark:divide-slate-800/70"></div>
+          </div>
+
+          <!-- Portfolio Footer Summary -->
+          <div class="px-5 py-3.5 bg-slate-50/80 dark:bg-slate-900/50 border-t border-slate-100 dark:border-slate-800/80 space-y-1.5 text-xs">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="text-slate-500 dark:text-slate-400">
+                Stocks Cost Basis: <span id="stocks-total-cost" class="font-semibold text-slate-700 dark:text-slate-200 tabular-nums">€0.00</span>
+              </div>
+              <div class="text-slate-500 dark:text-slate-400">
+                Stocks Gain/Loss: <span id="stocks-total-pl" class="font-semibold tabular-nums">€0.00 (0.00%)</span>
+              </div>
+            </div>
+            <div id="footer-savings-row" class="hidden pt-1.5 border-t border-slate-200/70 dark:border-slate-800/80 flex flex-wrap items-center justify-between gap-2">
+              <div class="text-slate-500 dark:text-slate-400">
+                Savings: <span id="footer-savings-total" class="font-semibold text-slate-700 dark:text-slate-200 tabular-nums">€0.00</span>
+                <span id="footer-savings-interest" class="font-semibold text-emerald-500 tabular-nums ml-1"></span>
+              </div>
+              <div class="text-slate-500 dark:text-slate-400">
+                Combined Net Worth: <span id="footer-combined-total" class="font-bold text-slate-900 dark:text-white tabular-nums">€0.00</span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- WIDGET 2: DAILY NEWS FROM WATCHED SITES -->
+        <section id="widget-news" class="rounded-3xl bg-white dark:bg-canvas-card border border-slate-200/80 dark:border-slate-800/90 shadow-sm overflow-hidden animate-card">
+          <div class="p-5 pb-3 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 class="text-base sm:text-lg font-bold tracking-tight">Daily News Feed</h2>
+              <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Live headlines from sites &amp; RSS feeds you watch</p>
+            </div>
+            <div class="flex items-center gap-2">
+              <button id="btn-refresh-news" type="button" title="Fetch Latest Headlines"
+                class="p-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition active:scale-95">
+                <svg id="icon-refresh-news" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                </svg>
+              </button>
+              <button id="btn-manage-feeds" type="button"
+                class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 hover:opacity-90 transition active:scale-95">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+                </svg>
+                <span>Sites</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Source Filter Pills -->
+          <div id="news-filter-bar" class="px-5 pb-3 flex items-center gap-2 overflow-x-auto no-scrollbar border-b border-slate-100 dark:border-slate-800/80"></div>
+
+          <!-- News Articles List -->
+          <div id="news-list" class="divide-y divide-slate-100 dark:divide-slate-800/70 max-h-[540px] overflow-y-auto"></div>
+        </section>
+
+      </div>
+
+      <!-- RIGHT / SECONDARY COLUMN (5 cols on Desktop) -->
+      <div class="lg:col-span-5 space-y-5">
+
+        <!-- WIDGET 3: FRIENDS' BIRTHDAYS & NAME DAYS (MENINY) -->
+        <section id="widget-birthdays" class="rounded-3xl bg-white dark:bg-canvas-card border border-slate-200/80 dark:border-slate-800/90 shadow-sm overflow-hidden animate-card">
+          <div class="p-5 pb-3 flex items-center justify-between gap-3">
+            <div>
+              <h2 class="text-base sm:text-lg font-bold tracking-tight">Birthdays &amp; Name Days</h2>
+              <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Upcoming birthdays, meniny &amp; gift ideas</p>
+            </div>
+            <div class="flex items-center gap-2">
+              <button id="btn-import-birthdays" type="button" title="Import from Contacts (.vcf) or List"
+                class="inline-flex items-center gap-1 px-3 py-2 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition active:scale-95">
+                <svg class="w-3.5 h-3.5 text-pink-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+                </svg>
+                <span>Import</span>
+              </button>
+              <button id="btn-add-birthday" type="button"
+                class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-pink-600 hover:bg-pink-500 text-white shadow-md shadow-pink-500/20 transition active:scale-95">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+                </svg>
+                <span>Add</span>
+              </button>
+            </div>
+          </div>
+          <!-- Filter Tabs: All / Birthdays / Name Days -->
+          <div id="celebration-filter-bar" class="px-5 pb-3 flex items-center gap-1.5 border-b border-slate-100 dark:border-slate-800/80 overflow-x-auto no-scrollbar"></div>
+          <div id="birthdays-list" class="p-4 space-y-2.5 max-h-[360px] overflow-y-auto"></div>
+        </section>
+
+        <!-- WIDGET 4: DAILY FOCUS & HABITS -->
+        <section id="widget-tasks" class="rounded-3xl bg-white dark:bg-canvas-card border border-slate-200/80 dark:border-slate-800/90 shadow-sm overflow-hidden animate-card">
+          <div class="p-5 pb-3 flex items-center justify-between gap-2">
+            <div>
+              <h2 class="text-base sm:text-lg font-bold tracking-tight">Daily Focus &amp; Habits</h2>
+              <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Stay on top of today's priorities</p>
+            </div>
+            <button id="btn-clear-completed" type="button"
+              class="text-xs font-medium text-slate-400 hover:text-indigo-500 transition px-2 py-1 rounded-lg">
+              Clear done
+            </button>
+          </div>
+
+          <form id="form-add-task" class="px-5 pb-3 flex gap-2">
+            <input id="input-new-task" type="text" placeholder="Add a daily task or reminder..." autocomplete="off"
+              class="flex-1 min-w-0 px-3.5 py-2.5 rounded-xl text-sm bg-slate-100 dark:bg-slate-900/80 border border-slate-200/80 dark:border-slate-700/80 focus:outline-none focus:ring-2 focus:ring-indigo-500 placeholder-slate-400" />
+            <button type="submit"
+              class="px-4 py-2.5 rounded-xl text-sm font-semibold bg-indigo-600 hover:bg-indigo-500 text-white transition active:scale-95 shrink-0">
+              Add
+            </button>
+          </form>
+
+          <div id="tasks-list" class="px-5 pb-5 space-y-2 max-h-[260px] overflow-y-auto"></div>
+        </section>
+
+        <!-- WIDGET 5: MODULAR "OTHER STUFF" (SCRATCHPAD NOTES & QUICK LINKS) -->
+        <section id="widget-extras" class="rounded-3xl bg-white dark:bg-canvas-card border border-slate-200/80 dark:border-slate-800/90 shadow-sm overflow-hidden animate-card">
+          <div class="p-4 pb-3 flex items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800/80">
+            <div class="inline-flex p-1 rounded-xl bg-slate-100 dark:bg-slate-900/80">
+              <button id="tab-notes" type="button"
+                class="px-3.5 py-1.5 rounded-lg text-xs font-semibold transition bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-sm">
+                Quick Notes
+              </button>
+              <button id="tab-links" type="button"
+                class="px-3.5 py-1.5 rounded-lg text-xs font-semibold transition text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200">
+                Quick Links
+              </button>
+            </div>
+            <span id="notes-save-indicator" class="text-[11px] font-medium text-emerald-500 opacity-0 transition-opacity">Saved</span>
+            <button id="btn-add-link" type="button"
+              class="hidden inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 text-white transition active:scale-95">
+              + Link
+            </button>
+          </div>
+
+          <div id="panel-notes" class="p-4">
+            <textarea id="scratchpad-textarea" rows="6" placeholder="Jot down ideas, meeting notes, shopping reminders, or anything else you want synced across your PC and Android..."
+              class="w-full p-3.5 rounded-2xl text-sm leading-relaxed bg-slate-50 dark:bg-slate-900/70 border border-slate-200/80 dark:border-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500 resize-y placeholder-slate-400"></textarea>
+          </div>
+
+          <div id="panel-links" class="hidden p-4">
+            <div id="links-grid" class="grid grid-cols-2 sm:grid-cols-3 gap-2.5"></div>
+          </div>
+        </section>
+
+      </div>
+    </div>
+  </main>
+
+  <!-- ==================== MODALS ==================== -->
+
+  <div id="modal-backdrop" class="fixed inset-0 z-40 bg-slate-950/70 backdrop-blur-sm hidden items-center justify-center p-4 overflow-y-auto">
+
+    <!-- MODAL 1: ADD / EDIT STOCK -->
+    <div id="modal-stock" class="modal-card hidden w-full max-w-md rounded-3xl bg-white dark:bg-canvas-card border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden">
+      <div class="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+        <h3 id="modal-stock-title" class="text-base font-bold">Add Stock Position</h3>
+        <button type="button" class="btn-close-modal p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <form id="form-stock" class="p-6 space-y-4">
+        <input type="hidden" id="stock-edit-id" />
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1.5">Ticker (e.g. ETR:VWCE)</label>
+            <input id="stock-symbol" type="text" required placeholder="ETR:VWCE" class="w-full uppercase px-3.5 py-2.5 rounded-xl text-sm bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 focus:ring-2 focus:ring-indigo-500 focus:outline-none" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1.5">Name (Optional)</label>
+            <input id="stock-name" type="text" placeholder="Vanguard FTSE All-World" class="w-full px-3.5 py-2.5 rounded-xl text-sm bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 focus:ring-2 focus:ring-indigo-500 focus:outline-none" />
+          </div>
+        </div>
+        <p class="text-[11px] text-slate-400 -mt-2">Tip: For European ETFs, use exchange prefixes like <code class="px-1 rounded bg-slate-200 dark:bg-slate-800">ETR:VWCE</code>, <code class="px-1 rounded bg-slate-200 dark:bg-slate-800">AMS:IWDA</code>, or <code class="px-1 rounded bg-slate-200 dark:bg-slate-800">NASDAQ:NVDA</code>.</p>
+        <div class="grid grid-cols-3 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1.5">Shares</label>
+            <input id="stock-shares" type="number" step="any" min="0" required placeholder="10.5" class="w-full px-3 py-2.5 rounded-xl text-sm bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 focus:ring-2 focus:ring-indigo-500 focus:outline-none" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1.5">Avg Buy</label>
+            <input id="stock-avg" type="number" step="any" min="0" required placeholder="114.20" class="w-full px-3 py-2.5 rounded-xl text-sm bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 focus:ring-2 focus:ring-indigo-500 focus:outline-none" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1.5">Price (Optional)</label>
+            <input id="stock-price" type="number" step="any" min="0" placeholder="Auto" class="w-full px-3 py-2.5 rounded-xl text-sm bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 focus:ring-2 focus:ring-indigo-500 focus:outline-none" />
+          </div>
+        </div>
+        <div class="pt-2 flex justify-end gap-2">
+          <button type="button" class="btn-close-modal px-4 py-2.5 rounded-xl text-sm font-medium bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 transition">Cancel</button>
+          <button type="submit" class="px-5 py-2.5 rounded-xl text-sm font-semibold bg-indigo-600 hover:bg-indigo-500 text-white shadow-md shadow-indigo-500/20 transition">Save Stock</button>
+        </div>
+      </form>
+    </div>
+
+    <!-- MODAL 1B: ADD / EDIT SAVINGS ACCOUNT -->
+    <div id="modal-savings" class="modal-card hidden w-full max-w-md rounded-3xl bg-white dark:bg-canvas-card border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden">
+      <div class="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+        <h3 id="modal-savings-title" class="text-base font-bold">Add Savings Account</h3>
+        <button type="button" class="btn-close-modal p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <form id="form-savings" class="p-6 space-y-4">
+        <input type="hidden" id="savings-edit-id" />
+        <div>
+          <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1.5">Savings Account Name</label>
+          <input id="savings-name" type="text" required placeholder="e.g., Fio Sporenie, Trading 212 Cash" class="w-full px-3.5 py-2.5 rounded-xl text-sm bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 focus:ring-2 focus:ring-emerald-500 focus:outline-none" />
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1.5">Deposited Amount</label>
+            <input id="savings-principal" type="number" step="any" min="0" required placeholder="5000" class="w-full px-3.5 py-2.5 rounded-xl text-sm bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 focus:ring-2 focus:ring-emerald-500 focus:outline-none" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1.5">Deposit Date</label>
+            <input id="savings-date" type="date" required class="w-full px-3.5 py-2.5 rounded-xl text-sm bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 focus:ring-2 focus:ring-emerald-500 focus:outline-none" />
+          </div>
+        </div>
+        <div class="grid grid-cols-3 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1.5">Rate (% p.a.)</label>
+            <input id="savings-rate" type="number" step="any" min="0" max="100" required placeholder="3.5" class="w-full px-3 py-2.5 rounded-xl text-sm bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 focus:ring-2 focus:ring-emerald-500 focus:outline-none" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1.5">Interest Type</label>
+            <select id="savings-compounding" class="w-full px-2.5 py-2.5 rounded-xl text-sm bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 focus:ring-2 focus:ring-emerald-500 focus:outline-none">
+              <option value="monthly">Compound / mo</option>
+              <option value="simple">Simple / mo</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1.5">Tax % (Opt.)</label>
+            <input id="savings-tax" type="number" step="any" min="0" max="99" placeholder="0 or 19" class="w-full px-3 py-2.5 rounded-xl text-sm bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 focus:ring-2 focus:ring-emerald-500 focus:outline-none" />
+          </div>
+        </div>
+        <p class="text-[11px] text-slate-400 -mt-2">Set Tax % to <code class="px-1 rounded bg-slate-200 dark:bg-slate-800">19</code> for Slovak bank withholding tax, or leave <code class="px-1 rounded bg-slate-200 dark:bg-slate-800">0</code> for gross/net rate.</p>
+        <div id="savings-modal-preview" class="p-3 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 text-xs text-emerald-700 dark:text-emerald-300 space-y-1">
+          Enter amount &amp; interest rate to preview monthly growth.
+        </div>
+        <div class="pt-1 flex justify-end gap-2">
+          <button type="button" class="btn-close-modal px-4 py-2.5 rounded-xl text-sm font-medium bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 transition">Cancel</button>
+          <button type="submit" class="px-5 py-2.5 rounded-xl text-sm font-semibold bg-emerald-600 hover:bg-emerald-500 text-white shadow-md shadow-emerald-500/20 transition">Save Account</button>
+        </div>
+      </form>
+    </div>
+
+    <!-- MODAL 2: ADD / EDIT FRIEND (BIRTHDAY & NAME DAY) -->
+    <div id="modal-birthday" class="modal-card hidden w-full max-w-md rounded-3xl bg-white dark:bg-canvas-card border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden">
+      <div class="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+        <h3 id="modal-bday-title" class="text-base font-bold">Add Friend</h3>
+        <button type="button" class="btn-close-modal p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <form id="form-birthday" class="p-6 space-y-4">
+        <input type="hidden" id="bday-edit-id" />
+        <div>
+          <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1.5">Friend's Name</label>
+          <input id="bday-name" type="text" required placeholder="e.g., Martin K., Zuzana" class="w-full px-3.5 py-2.5 rounded-xl text-sm bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 focus:ring-2 focus:ring-pink-500 focus:outline-none" />
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1.5">Birth Date (Optional)</label>
+            <input id="bday-date" type="date" class="w-full px-3.5 py-2.5 rounded-xl text-sm bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 focus:ring-2 focus:ring-pink-500 focus:outline-none" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1.5">Name Day / Meniny</label>
+            <input id="bday-nameday" type="text" placeholder="e.g., 11.11. or 11-11" class="w-full px-3.5 py-2.5 rounded-xl text-sm bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 focus:ring-2 focus:ring-violet-500 focus:outline-none" />
+          </div>
+        </div>
+        <p id="bday-nameday-hint" class="hidden text-[11px] font-medium text-violet-500 -mt-2"></p>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1.5">Tag / Circle</label>
+            <input id="bday-tag" type="text" placeholder="Close Friend" class="w-full px-3.5 py-2.5 rounded-xl text-sm bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 focus:ring-2 focus:ring-pink-500 focus:outline-none" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1.5">Gift Idea / Note</label>
+            <input id="bday-note" type="text" placeholder="Coffee, book..." class="w-full px-3.5 py-2.5 rounded-xl text-sm bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 focus:ring-2 focus:ring-pink-500 focus:outline-none" />
+          </div>
+        </div>
+        <div class="pt-2 flex justify-end gap-2">
+          <button type="button" class="btn-close-modal px-4 py-2.5 rounded-xl text-sm font-medium bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 transition">Cancel</button>
+          <button type="submit" class="px-5 py-2.5 rounded-xl text-sm font-semibold bg-pink-600 hover:bg-pink-500 text-white shadow-md shadow-pink-500/20 transition">Save Friend</button>
+        </div>
+      </form>
+    </div>
+
+    <!-- MODAL 2B: QUICK BULK PORTFOLIO EDITOR (SHARES & AVERAGES) -->
+    <div id="modal-import-t212" class="modal-card hidden w-full max-w-2xl rounded-3xl bg-white dark:bg-canvas-card border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden">
+      <div class="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+        <div>
+          <h3 class="text-base font-bold">My Stocks &amp; ETFs — Quick Editor</h3>
+          <p class="text-xs text-slate-500 dark:text-slate-400">Enter your Trading 212 shares &amp; average buy prices. Live prices update automatically via Google Sheets.</p>
+        </div>
+        <button type="button" class="btn-close-modal p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="p-5 sm:p-6 space-y-4 max-h-[80vh] overflow-y-auto">
+        <!-- 1-Click Popular ETF & Stock Presets -->
+        <div class="space-y-1.5">
+          <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Quick-Add Popular Tickers</span>
+          <div class="flex flex-wrap gap-1.5">
+            <button type="button" onclick="addPresetStockRow('ETR:VWCE', 'Vanguard FTSE All-World')" class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-100 hover:bg-indigo-500/15 hover:text-indigo-500 dark:bg-slate-800 transition">+ VWCE</button>
+            <button type="button" onclick="addPresetStockRow('ETR:VUAA', 'Vanguard S&P 500 Acc')" class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-100 hover:bg-indigo-500/15 hover:text-indigo-500 dark:bg-slate-800 transition">+ VUAA</button>
+            <button type="button" onclick="addPresetStockRow('ETR:SXR8', 'iShares Core S&P 500')" class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-100 hover:bg-indigo-500/15 hover:text-indigo-500 dark:bg-slate-800 transition">+ SXR8</button>
+            <button type="button" onclick="addPresetStockRow('AMS:IWDA', 'iShares Core MSCI World')" class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-100 hover:bg-indigo-500/15 hover:text-indigo-500 dark:bg-slate-800 transition">+ IWDA</button>
+            <button type="button" onclick="addPresetStockRow('NASDAQ:NVDA', 'NVIDIA Corp.')" class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-100 hover:bg-indigo-500/15 hover:text-indigo-500 dark:bg-slate-800 transition">+ NVDA</button>
+            <button type="button" onclick="addPresetStockRow('NASDAQ:AAPL', 'Apple Inc.')" class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-100 hover:bg-indigo-500/15 hover:text-indigo-500 dark:bg-slate-800 transition">+ AAPL</button>
+            <button type="button" onclick="addPresetStockRow('NASDAQ:MSFT', 'Microsoft Corp.')" class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-100 hover:bg-indigo-500/15 hover:text-indigo-500 dark:bg-slate-800 transition">+ MSFT</button>
+          </div>
+        </div>
+
+        <!-- Spreadsheet-Style Editable Rows -->
+        <div class="space-y-2">
+          <div class="hidden sm:grid grid-cols-12 gap-2 px-1 text-[11px] font-semibold text-slate-400">
+            <span class="col-span-3">Ticker (Exchange:Sym)</span>
+            <span class="col-span-4">Name (Optional)</span>
+            <span class="col-span-2">Shares</span>
+            <span class="col-span-2">Avg Buy</span>
+            <span class="col-span-1"></span>
+          </div>
+          <div id="bulk-stocks-rows" class="space-y-2"></div>
+          <button id="btn-add-bulk-row" type="button"
+            class="w-full py-2.5 rounded-xl text-xs font-semibold border border-dashed border-slate-300 dark:border-slate-700 text-slate-500 hover:text-indigo-500 hover:border-indigo-500/50 transition">
+            + Add Another Stock / ETF Row
+          </button>
+        </div>
+
+        <div class="pt-1 flex flex-wrap items-center justify-between gap-2">
+          <p class="text-[11px] text-slate-400">Use <code class="px-1 rounded bg-slate-200 dark:bg-slate-800">ETR:</code> (Xetra), <code class="px-1 rounded bg-slate-200 dark:bg-slate-800">AMS:</code> (Amsterdam), <code class="px-1 rounded bg-slate-200 dark:bg-slate-800">NASDAQ:</code>, or <code class="px-1 rounded bg-slate-200 dark:bg-slate-800">NYSE:</code>.</p>
+          <div class="flex gap-2 ml-auto">
+            <button type="button" class="btn-close-modal px-4 py-2.5 rounded-xl text-sm font-medium bg-slate-100 dark:bg-slate-800 transition">Cancel</button>
+            <button id="btn-save-bulk-stocks" type="button" class="px-5 py-2.5 rounded-xl text-sm font-semibold bg-indigo-600 hover:bg-indigo-500 text-white shadow-md shadow-indigo-500/20 transition">Save Portfolio</button>
+          </div>
+        </div>
+
+        <!-- Optional Collapsible Paste / CSV Importer -->
+        <details class="rounded-2xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200/80 dark:border-slate-800 p-3.5 text-xs space-y-3">
+          <summary class="font-semibold text-slate-500 dark:text-slate-400 cursor-pointer select-none">
+            Advanced: Paste Text List or Upload Trading 212 CSV
+          </summary>
+          <div class="pt-2 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="text-slate-500 dark:text-slate-400">Import from CSV file:</span>
+              <label class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 transition">
+                <span>Choose .CSV File</span>
+                <input id="input-t212-csv" type="file" accept=".csv,text/csv" class="hidden" />
+              </label>
+            </div>
+            <textarea id="textarea-t212-paste" rows="3" placeholder="ETR:VWCE, Vanguard FTSE All-World, 18.5, 114.20&#10;NASDAQ:AAPL, Apple Inc., 5, 189.00"
+              class="w-full p-2.5 rounded-xl text-xs font-mono bg-white dark:bg-canvas-card border border-slate-200 dark:border-slate-700 focus:ring-2 focus:ring-indigo-500 focus:outline-none"></textarea>
+            <div class="flex items-center justify-between gap-2">
+              <label class="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 cursor-pointer">
+                <input id="checkbox-t212-replace" type="checkbox" checked class="w-3.5 h-3.5 accent-indigo-600 rounded" />
+                <span>Replace existing list</span>
+              </label>
+              <button id="btn-confirm-t212-paste" type="button" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 transition">Import Pasted</button>
+            </div>
+          </div>
+        </details>
+      </div>
+    </div>
+
+    <!-- MODAL 2C: IMPORT FRIENDS' BIRTHDAYS & NAME DAYS (.VCF CONTACTS OR BULK LIST) -->
+    <div id="modal-import-birthdays" class="modal-card hidden w-full max-w-lg rounded-3xl bg-white dark:bg-canvas-card border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden">
+      <div class="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+        <div>
+          <h3 class="text-base font-bold">Import Birthdays &amp; Name Days</h3>
+          <p class="text-xs text-slate-500 dark:text-slate-400">Upload Google Contacts (.vcf), paste a list, or edit your Google Sheet directly</p>
+        </div>
+        <button type="button" class="btn-close-modal p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="p-6 space-y-4 max-h-[78vh] overflow-y-auto">
+        <div class="p-3.5 rounded-2xl bg-indigo-500/10 border border-indigo-500/25 text-xs text-slate-700 dark:text-slate-200 leading-relaxed">
+          <strong>Google Sheets Database Tip:</strong> Open your <strong>Pulse DB</strong> Google Sheet &rarr; <strong>Birthdays</strong> tab to manage everyone in a spreadsheet (columns: <code class="px-1 rounded bg-slate-200 dark:bg-slate-800">Name</code>, <code class="px-1 rounded bg-slate-200 dark:bg-slate-800">BirthDate</code>, <code class="px-1 rounded bg-slate-200 dark:bg-slate-800">NameDay</code>, <code class="px-1 rounded bg-slate-200 dark:bg-slate-800">Tag</code>, <code class="px-1 rounded bg-slate-200 dark:bg-slate-800">GiftNote</code>), then hit <strong>↓ Pull Live Prices &amp; DB</strong>!
+        </div>
+
+        <div class="p-4 rounded-2xl bg-slate-50 dark:bg-slate-900/70 border border-dashed border-pink-500/40 text-center space-y-2">
+          <p class="text-xs text-slate-600 dark:text-slate-300">
+            Export contacts from <strong>contacts.google.com</strong> (vCard / .vcf) — we'll pull every friend's birthday and automatically fill Slovak meniny where recognized!
+          </p>
+          <label class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold cursor-pointer bg-pink-600 hover:bg-pink-500 text-white transition">
+            <span>Upload Google Contacts (.vcf)</span>
+            <input id="input-birthdays-vcf" type="file" accept=".vcf,text/vcard" class="hidden" />
+          </label>
+        </div>
+
+        <div class="space-y-2">
+          <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400">Or Bulk Paste (Name, BirthDate, NameDay, Circle, Gift)</label>
+          <textarea id="textarea-birthdays-paste" rows="5" placeholder="Jakub M., 12.04.1995, 25.07., Best Friend, Craft beer box&#10;Zuzana K., 1997-08-23, , Sister, Books&#10;Martin D., , 11.11., Work, Coffee"
+            class="w-full p-3 rounded-xl text-xs font-mono bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 focus:ring-2 focus:ring-pink-500 focus:outline-none"></textarea>
+          <p class="text-[11px] text-slate-400">Leave NameDay blank to auto-detect common Slovak meniny from the first name. Both <code class="px-1 rounded bg-slate-200 dark:bg-slate-800">DD.MM.YYYY</code> and <code class="px-1 rounded bg-slate-200 dark:bg-slate-800">YYYY-MM-DD</code> work.</p>
+        </div>
+
+        <div class="pt-1 flex justify-end gap-2">
+          <button type="button" class="btn-close-modal px-4 py-2.5 rounded-xl text-sm font-medium bg-slate-100 dark:bg-slate-800 transition">Cancel</button>
+          <button id="btn-confirm-birthdays-paste" type="button" class="px-5 py-2.5 rounded-xl text-sm font-semibold bg-pink-600 hover:bg-pink-500 text-white transition">Import Friends</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL 3: MANAGE WATCHED NEWS SITES / RSS FEEDS -->
+    <div id="modal-feeds" class="modal-card hidden w-full max-w-lg rounded-3xl bg-white dark:bg-canvas-card border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden">
+      <div class="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+        <div>
+          <h3 class="text-base font-bold">Watched News Sites (RSS)</h3>
+          <p class="text-xs text-slate-500 dark:text-slate-400">Add RSS/Atom URLs from blogs, news sites, or tech portals</p>
+        </div>
+        <button type="button" class="btn-close-modal p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="p-6 space-y-4">
+        <form id="form-add-feed" class="space-y-3">
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <input id="feed-name" type="text" required placeholder="Site Name (e.g., The Verge)" class="px-3.5 py-2.5 rounded-xl text-sm bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 focus:ring-2 focus:ring-cyan-500 focus:outline-none" />
+            <input id="feed-url" type="url" required placeholder="https://example.com/rss.xml" class="sm:col-span-2 px-3.5 py-2.5 rounded-xl text-sm bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 focus:ring-2 focus:ring-cyan-500 focus:outline-none" />
+          </div>
+          <button type="submit" class="w-full py-2.5 rounded-xl text-sm font-semibold bg-cyan-600 hover:bg-cyan-500 text-white transition">
+            + Add News Site
+          </button>
+        </form>
+        <div id="feeds-manage-list" class="space-y-2 max-h-60 overflow-y-auto pt-2 border-t border-slate-100 dark:border-slate-800"></div>
+      </div>
+    </div>
+
+    <!-- MODAL 4: ADD QUICK LINK -->
+    <div id="modal-link" class="modal-card hidden w-full max-w-md rounded-3xl bg-white dark:bg-canvas-card border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden">
+      <div class="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+        <h3 class="text-base font-bold">Add Quick Link</h3>
+        <button type="button" class="btn-close-modal p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <form id="form-add-link" class="p-6 space-y-4">
+        <div class="grid grid-cols-4 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1.5">Emoji</label>
+            <input id="link-icon" type="text" maxlength="4" value="🔗" class="w-full text-center px-3 py-2.5 rounded-xl text-base bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 focus:ring-2 focus:ring-indigo-500 focus:outline-none" />
+          </div>
+          <div class="col-span-3">
+            <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1.5">Title</label>
+            <input id="link-title" type="text" required placeholder="e.g., TradingView" class="w-full px-3.5 py-2.5 rounded-xl text-sm bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 focus:ring-2 focus:ring-indigo-500 focus:outline-none" />
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1.5">URL</label>
+          <input id="link-url" type="url" required placeholder="https://www.tradingview.com" class="w-full px-3.5 py-2.5 rounded-xl text-sm bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 focus:ring-2 focus:ring-indigo-500 focus:outline-none" />
+        </div>
+        <div class="pt-2 flex justify-end gap-2">
+          <button type="button" class="btn-close-modal px-4 py-2.5 rounded-xl text-sm font-medium bg-slate-100 dark:bg-slate-800 transition">Cancel</button>
+          <button type="submit" class="px-5 py-2.5 rounded-xl text-sm font-semibold bg-indigo-600 hover:bg-indigo-500 text-white transition">Save Link</button>
+        </div>
+      </form>
+    </div>
+
+    <!-- MODAL 5: GOOGLE DRIVE SYNC & CROSS-DEVICE SETUP -->
+    <div id="modal-sync" class="modal-card hidden w-full max-w-lg rounded-3xl bg-white dark:bg-canvas-card border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden">
+      <div class="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+        <div class="flex items-center gap-2.5">
+          <div class="w-8 h-8 rounded-xl bg-indigo-500/15 text-indigo-500 flex items-center justify-center">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M3 15a4 4 0 004 4h9a5 5 0 10-.1-9.999 5.002 5.002 0 10-9.78 2.096A4.001 4.001 0 003 15z" />
+            </svg>
+          </div>
+          <div>
+            <h3 class="text-base font-bold">Google Drive Sync &amp; Portability</h3>
+            <p class="text-xs text-slate-500 dark:text-slate-400">Sync your dashboard between Android &amp; PC</p>
+          </div>
+        </div>
+        <button type="button" class="btn-close-modal p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <div class="p-6 space-y-5 max-h-[78vh] overflow-y-auto">
+        <!-- Option 1: Google Sheets Live Database -->
+        <div class="p-4 rounded-2xl bg-slate-50 dark:bg-slate-900/70 border border-indigo-500/30 space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <h4 class="text-sm font-bold">1. Google Sheets Live Database (Recommended)</h4>
+            <span id="gdrive-badge" class="px-2 py-0.5 text-[11px] font-semibold rounded-full bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400">Local Mode</span>
+          </div>
+          <p class="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+            Turns a single <strong>Google Sheet in your Drive</strong> into your real backend! Gives you
+            <strong>live US &amp; EU ETF prices</strong> (converted to EUR automatically), Friends' Birthdays &amp; Meniny database, CORS-free RSS news, and instant Android/PC sync.
+          </p>
+
+          <details id="details-sheets-guide" class="rounded-xl bg-white dark:bg-canvas-card border border-slate-200 dark:border-slate-800 p-3 text-xs space-y-2">
+            <summary class="font-semibold text-indigo-600 dark:text-indigo-400 cursor-pointer select-none">
+              ⚡ 2-Minute Setup Guide + Copy Apps Script Code
+            </summary>
+            <ol class="list-decimal pl-4 space-y-1.5 text-slate-600 dark:text-slate-300 pt-2">
+              <li>Create a new <strong>Google Sheet</strong> in your Google Drive (e.g., <code class="font-mono">Pulse DB</code>).</li>
+              <li>Open <strong>Extensions &rarr; Apps Script</strong>, delete existing text, and paste the script below.</li>
+              <li>Click <strong>Deploy &rarr; New deployment &rarr; Web app</strong> (Execute as: <em>Me</em>, Who has access: <em>Anyone</em>), then paste the Web App URL below.</li>
+            </ol>
+            <button id="btn-copy-apps-script" type="button"
+              class="w-full mt-2 py-2 px-3 rounded-xl text-xs font-semibold bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 hover:opacity-90 transition">
+              📋 Copy Ready-to-Paste Google Apps Script
+            </button>
+          </details>
+
+          <div class="space-y-2">
+            <input id="input-sheets-url" type="url" placeholder="Paste Google Apps Script Web App URL (https://script.google.com/macros/s/.../exec)"
+              class="w-full px-3.5 py-2.5 rounded-xl text-xs bg-white dark:bg-canvas-card border border-slate-200 dark:border-slate-700 focus:ring-2 focus:ring-indigo-500 focus:outline-none" />
+            <input id="input-sheets-pin" type="password" placeholder="Optional Secret PIN (matches SCRIPT_PIN in Apps Script)"
+              class="w-full px-3.5 py-2.5 rounded-xl text-xs bg-white dark:bg-canvas-card border border-slate-200 dark:border-slate-700 focus:ring-2 focus:ring-indigo-500 focus:outline-none" />
+          </div>
+
+          <div class="grid grid-cols-2 gap-2.5">
+            <button id="btn-sheets-pull" type="button"
+              class="py-2.5 px-3 rounded-xl text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 text-white transition active:scale-95">
+              ↓ Pull Live Prices &amp; DB
+            </button>
+            <button id="btn-sheets-push" type="button"
+              class="py-2.5 px-3 rounded-xl text-xs font-semibold bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 transition active:scale-95">
+              ↑ Save Local to Sheet
+            </button>
+          </div>
+          <button id="btn-copy-autoconnect" type="button"
+            class="w-full py-2 px-3 rounded-xl text-xs font-semibold bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-600 dark:text-indigo-400 transition">
+            🔗 Copy Auto-Connect Link (for Android &amp; PC Bookmarks)
+          </button>
+          <div id="sheets-diag-box" class="hidden p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-[11px] leading-relaxed text-amber-800 dark:text-amber-200"></div>
+          <p id="gdrive-last-sync" class="text-[11px] text-slate-400">Last cloud sync: Never</p>
+        </div>
+
+        <!-- Option 2: Instant JSON Backup / Restore -->
+        <div class="p-4 rounded-2xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200/80 dark:border-slate-800 space-y-3">
+          <h4 class="text-sm font-bold">2. Instant File Backup (Manual Drive Folder)</h4>
+          <p class="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+            Export your entire dashboard state as a JSON file, save it into your Google Drive folder, and import it anytime on your phone or PC.
+          </p>
+          <div class="grid grid-cols-2 gap-2.5">
+            <button id="btn-export-json" type="button"
+              class="py-2.5 px-3 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white transition active:scale-95">
+              Download Backup (.json)
+            </button>
+            <label class="py-2.5 px-3 rounded-xl text-xs font-semibold text-center cursor-pointer bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 transition">
+              Import Backup (.json)
+              <input id="input-import-json" type="file" accept=".json,application/json" class="hidden" />
+            </label>
+          </div>
+        </div>
+
+        <!-- Option 3: Android & PC PWA Install Guide -->
+        <div class="p-4 rounded-2xl bg-indigo-500/5 border border-indigo-500/20 space-y-2.5 text-xs text-slate-600 dark:text-slate-300">
+          <div class="flex items-center justify-between gap-2">
+            <h4 class="font-bold text-indigo-600 dark:text-indigo-400">Install Pulse on Android &amp; PC (PWA)</h4>
+            <button id="btn-install-pwa-modal" type="button"
+              class="hidden px-3 py-1 rounded-lg text-[11px] font-semibold bg-indigo-600 hover:bg-indigo-500 text-white transition">
+              Install App
+            </button>
+          </div>
+          <ul class="list-disc pl-4 space-y-1">
+            <li><strong>GitHub Pages:</strong> Push this repository and enable GitHub Pages on your <code class="font-mono">main</code> branch so both devices open the same HTTPS URL.</li>
+            <li><strong>Android Home Screen:</strong> Open in Chrome &rarr; tap <strong>⋮ Menu</strong> &rarr; <strong>Install app</strong> (or <strong>Add to Home screen</strong>) for a native full-screen Pulse icon.</li>
+            <li><strong>PC Desktop App:</strong> Open in Chrome/Edge &rarr; click the <strong>Install Pulse</strong> icon in the address bar.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL 6: SETTINGS & CUSTOMIZATION -->
+    <div id="modal-settings" class="modal-card hidden w-full max-w-md rounded-3xl bg-white dark:bg-canvas-card border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden">
+      <div class="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+        <h3 class="text-base font-bold">Dashboard Settings</h3>
+        <button type="button" class="btn-close-modal p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <form id="form-settings" class="p-6 space-y-4">
+        <div>
+          <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1.5">Your Display Name</label>
+          <input id="setting-username" type="text" placeholder="Friend" class="w-full px-3.5 py-2.5 rounded-xl text-sm bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 focus:ring-2 focus:ring-indigo-500 focus:outline-none" />
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1.5">Currency Symbol</label>
+            <select id="setting-currency" class="w-full px-3.5 py-2.5 rounded-xl text-sm bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 focus:ring-2 focus:ring-indigo-500 focus:outline-none">
+              <option value="€">EUR (€)</option>
+              <option value="$">USD ($)</option>
+              <option value="£">GBP (£)</option>
+              <option value="Kč">CZK (Kč)</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1.5">Finnhub Key (Optional)</label>
+            <input id="setting-finnhub" type="password" placeholder="Live stock API key" class="w-full px-3.5 py-2.5 rounded-xl text-sm bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 focus:ring-2 focus:ring-indigo-500 focus:outline-none" />
+          </div>
+        </div>
+
+        <div class="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-2.5">
+          <span class="block text-xs font-semibold text-slate-500 dark:text-slate-400">Visible Widgets</span>
+          <label class="flex items-center justify-between text-sm cursor-pointer">
+            <span>Stocks &amp; Portfolio</span>
+            <input id="toggle-widget-stocks" type="checkbox" class="w-4 h-4 accent-indigo-600 rounded" />
+          </label>
+          <label class="flex items-center justify-between text-sm cursor-pointer">
+            <span>Daily News Feed</span>
+            <input id="toggle-widget-news" type="checkbox" class="w-4 h-4 accent-indigo-600 rounded" />
+          </label>
+          <label class="flex items-center justify-between text-sm cursor-pointer">
+            <span>Birthdays &amp; Name Days</span>
+            <input id="toggle-widget-birthdays" type="checkbox" class="w-4 h-4 accent-indigo-600 rounded" />
+          </label>
+          <label class="flex items-center justify-between text-sm cursor-pointer">
+            <span>Daily Focus &amp; Habits</span>
+            <input id="toggle-widget-tasks" type="checkbox" class="w-4 h-4 accent-indigo-600 rounded" />
+          </label>
+          <label class="flex items-center justify-between text-sm cursor-pointer">
+            <span>Quick Notes &amp; Links</span>
+            <input id="toggle-widget-extras" type="checkbox" class="w-4 h-4 accent-indigo-600 rounded" />
+          </label>
+        </div>
+
+        <div class="pt-2 flex items-center justify-between gap-2 flex-wrap">
+          <div class="flex items-center gap-3">
+            <button id="btn-clear-demo" type="button" class="text-xs font-semibold text-amber-500 hover:underline">Start Empty</button>
+            <button id="btn-reset-demo" type="button" class="text-xs font-medium text-rose-500 hover:underline">Reset Demo</button>
+          </div>
+          <div class="flex gap-2">
+            <button type="button" class="btn-close-modal px-4 py-2.5 rounded-xl text-sm font-medium bg-slate-100 dark:bg-slate-800 transition">Cancel</button>
+            <button type="submit" class="px-5 py-2.5 rounded-xl text-sm font-semibold bg-indigo-600 hover:bg-indigo-500 text-white transition">Save</button>
+          </div>
+        </div>
+      </form>
+    </div>
+
+  </div>
+
+  <!-- Toast Notification Container -->
+  <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-xs w-full pointer-events-none"></div>
+
+  <!-- Application Entry Point (ES Modules) -->
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>

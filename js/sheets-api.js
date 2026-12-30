@@ -1,0 +1,594 @@
+// ==================== GOOGLE SHEETS LIVE DATABASE BACKEND (v4 CONTRACT) ====================
+
+import { store, saveState } from './state.js';
+import { escapeHTML, showToast, getTargetCurrencyISO, copyTextToClipboard } from './utils.js';
+
+let onRenderAllCallback = () => {};
+let onRenderStocksCallback = () => {};
+
+export function setSheetsSyncCallbacks({ onRenderAll, onRenderStocks }) {
+  if (typeof onRenderAll === 'function') onRenderAllCallback = onRenderAll;
+  if (typeof onRenderStocks === 'function') onRenderStocksCallback = onRenderStocks;
+}
+
+export const APPS_SCRIPT_TEMPLATE = [
+  '/**',
+  ' * Pulse Personal Dashboard — Google Sheets Backend (Code.gs v4)',
+  ' * Lives in your Google Drive. Provides:',
+  ' * 1) Real Database tabs: Stocks, Savings, Birthdays (with Meniny), Feeds, Tasks, AppData',
+  ' * 2) Locale-proof Live US & EU ETF prices (Yahoo Finance + ECB FX on Google servers)',
+  ' * 3) Optional Trading 212 API auto-sync (add T212_API_KEY & T212_API_SECRET in Script Properties)',
+  ' * 4) CORS-free Live RSS News & JSONP support for Preview/local HTML',
+  ' */',
+  'const SCRIPT_PIN = ""; // Optional: set a secret PIN to match your dashboard',
+  '',
+  'function makeOutput_(obj, callback) {',
+  '  const json = JSON.stringify(obj);',
+  '  if (callback && /^[a-zA-Z0-9_.$]+$/.test(callback)) {',
+  '    return ContentService.createTextOutput(callback + "(" + json + ");").setMimeType(ContentService.MimeType.JAVASCRIPT);',
+  '  }',
+  '  return ContentService.createTextOutput(json).setMimeType(ContentService.MimeType.JSON);',
+  '}',
+  '',
+  'function setupSheets_() {',
+  '  const ss = SpreadsheetApp.getActiveSpreadsheet();',
+  '  function ensure(name, headers) {',
+  '    let sheet = ss.getSheetByName(name);',
+  '    if (!sheet) {',
+  '      sheet = ss.insertSheet(name);',
+  '      sheet.appendRow(headers);',
+  '      sheet.setFrozenRows(1);',
+  '    }',
+  '    return sheet;',
+  '  }',
+  '  return {',
+  '    stocks: ensure("Stocks", ["Ticker", "Name", "Shares", "AvgPrice", "LivePrice", "PrevClose"]),',
+  '    savings: ensure("Savings", ["Name", "Principal", "StartDate_YYYY_MM_DD", "AnnualRatePct", "Compounding", "TaxPct"]),',
+  '    birthdays: ensure("Birthdays", ["Name", "BirthDate_YYYY_MM_DD", "NameDay_MM_DD", "Tag", "GiftNote"]),',
+  '    feeds: ensure("Feeds", ["SiteName", "RSS_URL"]),',
+  '    tasks: ensure("Tasks", ["Task", "Done"]),',
+  '    meta: ensure("AppData", ["Key", "ValueJSON"])',
+  '  };',
+  '}',
+  '',
+  'function formatNameDayCell_(val) {',
+  '  if (!val) return "";',
+  '  if (val instanceof Date) return Utilities.formatDate(val, Session.getScriptTimeZone(), "MM-dd");',
+  '  const s = String(val).trim();',
+  '  const dot = s.match(/^(\\d{1,2})\\s*\\.\\s*(\\d{1,2})\\s*\\.?(?:\\s*\\d{4})?$/);',
+  '  if (dot) return ("0" + dot[2]).slice(-2) + "-" + ("0" + dot[1]).slice(-2);',
+  '  const iso = s.match(/^(\\d{4})-(\\d{1,2})-(\\d{1,2})$/);',
+  '  if (iso) return ("0" + iso[2]).slice(-2) + "-" + ("0" + iso[3]).slice(-2);',
+  '  const md = s.match(/^(\\d{1,2})[-/](\\d{1,2})$/);',
+  '  if (md) return ("0" + md[1]).slice(-2) + "-" + ("0" + md[2]).slice(-2);',
+  '  return "";',
+  '}',
+  '',
+  'function formatBirthDateCell_(val) {',
+  '  if (!val) return "";',
+  '  if (val instanceof Date) return Utilities.formatDate(val, Session.getScriptTimeZone(), "yyyy-MM-dd");',
+  '  const s = String(val).trim();',
+  '  const sk = s.match(/^(\\d{1,2})\\s*\\.\\s*(\\d{1,2})\\s*\\.\\s*(\\d{4})$/);',
+  '  if (sk) return sk[3] + "-" + ("0" + sk[2]).slice(-2) + "-" + ("0" + sk[1]).slice(-2);',
+  '  return s;',
+  '}',
+  '',
+  'function checkPin_(e) {',
+  '  if (!SCRIPT_PIN) return true;',
+  '  return (e && e.parameter && e.parameter.pin) === SCRIPT_PIN;',
+  '}',
+  '',
+  'function toYahooSymbol_(rawSym) {',
+  '  const sym = String(rawSym || "").trim().toUpperCase();',
+  '  if (!sym) return "";',
+  '  if (sym.indexOf(":") !== -1) {',
+  '    const parts = sym.split(":");',
+  '    const ex = parts[0];',
+  '    const tk = parts[1];',
+  '    const suffixMap = { ETR: ".DE", FRA: ".F", AMS: ".AS", LON: ".L", EPA: ".PA", BIT: ".MI", SWX: ".SW", VIE: ".VI", NASDAQ: "", NYSE: "" };',
+  '    return tk + (suffixMap[ex] !== undefined ? suffixMap[ex] : "");',
+  '  }',
+  '  const euBare = { VWCE: "VWCE.DE", VUAA: "VUAA.DE", SXR8: "SXR8.DE", EUNL: "EUNL.DE", IWDA: "IWDA.AS", VWRL: "VWRL.AS" };',
+  '  return euBare[sym] || sym;',
+  '}',
+  '',
+  'function fetchYahooChartServer_(yahooSym) {',
+  '  const urls = [',
+  '    "https://query1.finance.yahoo.com/v8/finance/chart/" + encodeURIComponent(yahooSym) + "?range=5d&interval=1d",',
+  '    "https://query2.finance.yahoo.com/v8/finance/chart/" + encodeURIComponent(yahooSym) + "?range=5d&interval=1d"',
+  '  ];',
+  '  for (let i = 0; i < urls.length; i++) {',
+  '    try {',
+  '      const res = UrlFetchApp.fetch(urls[i], {',
+  '        muteHttpExceptions: true,',
+  '        headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36" }',
+  '      });',
+  '      if (res.getResponseCode() !== 200) continue;',
+  '      const data = JSON.parse(res.getContentText());',
+  '      const result = data && data.chart && data.chart.result && data.chart.result[0];',
+  '      if (result && result.meta && typeof result.meta.regularMarketPrice === "number") return result;',
+  '    } catch (err) {}',
+  '  }',
+  '  return null;',
+  '}',
+  '',
+  'function getFxRateServer_(fromCur, targetCur, fxCache) {',
+  '  let cur = String(fromCur || targetCur).toUpperCase();',
+  '  let divisor = 1;',
+  '  if (fromCur === "GBp" || cur === "GBX") { cur = "GBP"; divisor = 100; }',
+  '  if (cur === targetCur) return 1 / divisor;',
+  '  if (fxCache[cur]) return fxCache[cur] / divisor;',
+  '  try {',
+  '    const res = UrlFetchApp.fetch("https://api.frankfurter.dev/v1/latest?from=" + encodeURIComponent(cur) + "&to=" + encodeURIComponent(targetCur), { muteHttpExceptions: true });',
+  '    if (res.getResponseCode() === 200) {',
+  '      const j = JSON.parse(res.getContentText());',
+  '      if (j && j.rates && typeof j.rates[targetCur] === "number" && j.rates[targetCur] > 0) {',
+  '        fxCache[cur] = j.rates[targetCur];',
+  '        return fxCache[cur] / divisor;',
+  '      }',
+  '    }',
+  '  } catch (err) {}',
+  '  const fxChart = fetchYahooChartServer_(cur + targetCur + "=X");',
+  '  if (fxChart && fxChart.meta && fxChart.meta.regularMarketPrice > 0) {',
+  '    fxCache[cur] = fxChart.meta.regularMarketPrice;',
+  '    return fxCache[cur] / divisor;',
+  '  }',
+  '  return 1 / divisor;',
+  '}',
+  '',
+  'function refreshLivePricesServer_(stocksSheet, targetCur) {',
+  '  const cur = String(targetCur || "EUR").toUpperCase();',
+  '  const fxCache = {};',
+  '  fxCache[cur] = 1;',
+  '  const allRows = stocksSheet.getDataRange().getValues();',
+  '  const stocks = [];',
+  '  for (let i = 1; i < allRows.length; i++) {',
+  '    const r = allRows[i];',
+  '    if (!r[0]) continue;',
+  '    const sym = String(r[0]).trim().toUpperCase();',
+  '    const name = String(r[1] || sym);',
+  '    const shares = Number(r[2]) || 0;',
+  '    const avg = Number(r[3]) || 0;',
+  '    let live = Number(r[4]) > 0 ? Number(r[4]) : avg;',
+  '    let prev = Number(r[5]) > 0 ? Number(r[5]) : live;',
+  '    let history = [prev, live];',
+  '    const ySym = toYahooSymbol_(sym);',
+  '    const chart = ySym ? fetchYahooChartServer_(ySym) : null;',
+  '    if (chart) {',
+  '      const fx = getFxRateServer_(chart.meta.currency, cur, fxCache);',
+  '      const pLive = Number((chart.meta.regularMarketPrice * fx).toFixed(2));',
+  '      const rawPrev = chart.meta.chartPreviousClose || chart.meta.previousClose || chart.meta.regularMarketPrice;',
+  '      const pPrev = Number((rawPrev * fx).toFixed(2));',
+  '      const closes = (chart.indicators && chart.indicators.quote && chart.indicators.quote[0] && chart.indicators.quote[0].close) || [];',
+  '      const histPts = closes.filter(v => typeof v === "number" && !isNaN(v)).map(v => Number((v * fx).toFixed(2)));',
+  '      if (pLive > 0) {',
+  '        live = pLive;',
+  '        prev = pPrev > 0 ? pPrev : pLive;',
+  '        history = histPts.length >= 2 ? histPts.slice(-6).concat([live]) : [prev, live];',
+  '        stocksSheet.getRange(i + 1, 5, 1, 2).setValues([[live, prev]]);',
+  '      }',
+  '    }',
+  '    stocks.push({ id: "gs-stk-" + (i - 1), symbol: sym, name, shares, avgPrice: avg, currentPrice: live, prevClose: prev, history });',
+  '  }',
+  '  return stocks;',
+  '}',
+  '',
+  'function syncTrading212IfConfigured_(stocksSheet) {',
+  '  const props = PropertiesService.getScriptProperties();',
+  '  const apiKey = props.getProperty("T212_API_KEY");',
+  '  if (!apiKey) return false;',
+  '  const apiSecret = props.getProperty("T212_API_SECRET") || "";',
+  '  try {',
+  '    const authHeader = apiSecret ? ("Basic " + Utilities.base64Encode(apiKey + ":" + apiSecret)) : apiKey;',
+  '    const res = UrlFetchApp.fetch("https://live.trading212.com/api/v0/equity/portfolio", {',
+  '      headers: { Authorization: authHeader },',
+  '      muteHttpExceptions: true',
+  '    });',
+  '    if (res.getResponseCode() !== 200) return false;',
+  '    const positions = JSON.parse(res.getContentText());',
+  '    if (!Array.isArray(positions) || !positions.length) return false;',
+  '    stocksSheet.clearContents();',
+  '    stocksSheet.appendRow(["Ticker", "Name", "Shares", "AvgPrice", "LivePrice", "PrevClose"]);',
+  '    positions.forEach(p => {',
+  '      const cleanSym = String(p.ticker || "").replace(/_(US|UK|DE|NL|FR|EQ).*$/i, "");',
+  '      stocksSheet.appendRow([cleanSym, cleanSym, Number(p.quantity) || 0, Number(p.averagePrice) || 0, Number(p.currentPrice) || 0, Number(p.currentPrice) || 0]);',
+  '    });',
+  '    return true;',
+  '  } catch (err) {',
+  '    return false;',
+  '  }',
+  '}',
+  '',
+  'function fetchRssItems_(feeds) {',
+  '  const articles = [];',
+  '  feeds.forEach(f => {',
+  '    try {',
+  '      const xml = UrlFetchApp.fetch(f.url, { muteHttpExceptions: true }).getContentText();',
+  '      const doc = XmlService.parse(xml);',
+  '      const root = doc.getRootElement();',
+  '      const channel = root.getChild("channel");',
+  '      if (channel) {',
+  '        channel.getChildren("item").slice(0, 6).forEach((item, idx) => {',
+  '          const title = (item.getChildText("title") || "Untitled").replace(/<[^>]*>/g, "").trim();',
+  '          const link = item.getChildText("link") || f.url;',
+  '          const pub = item.getChildText("pubDate") || new Date().toISOString();',
+  '          articles.push({ id: f.name + "-" + idx, source: f.name, title, link, pubDate: new Date(pub).toISOString() });',
+  '        });',
+  '      } else {',
+  '        const ns = root.getNamespace();',
+  '        root.getChildren("entry", ns).slice(0, 6).forEach((entry, idx) => {',
+  '          const title = (entry.getChildText("title", ns) || "Untitled").replace(/<[^>]*>/g, "").trim();',
+  '          const linkEl = entry.getChild("link", ns);',
+  '          const link = (linkEl && linkEl.getAttribute("href")) ? linkEl.getAttribute("href").getValue() : f.url;',
+  '          const pub = entry.getChildText("updated", ns) || entry.getChildText("published", ns) || new Date().toISOString();',
+  '          articles.push({ id: f.name + "-" + idx, source: f.name, title, link, pubDate: new Date(pub).toISOString() });',
+  '        });',
+  '      }',
+  '    } catch (err) {}',
+  '  });',
+  '  return articles;',
+  '}',
+  '',
+  'function doGet(e) {',
+  '  const cb = (e && e.parameter && e.parameter.callback) || "";',
+  '  try {',
+  '    if (!checkPin_(e)) return makeOutput_({ error: "Invalid PIN" }, cb);',
+  '    const sh = setupSheets_();',
+  '    const metaMap = {};',
+  '    sh.meta.getDataRange().getValues().slice(1).forEach(r => { if (r[0]) metaMap[r[0]] = r[1]; });',
+  '    const targetCur = ((e && e.parameter && e.parameter.currency) || metaMap.currency || "EUR").toUpperCase();',
+  '',
+  '    const usedT212 = syncTrading212IfConfigured_(sh.stocks);',
+  '    let stocks = [];',
+  '    if (usedT212) {',
+  '      const stockRows = sh.stocks.getDataRange().getValues().slice(1).filter(r => r[0]);',
+  '      stocks = stockRows.map((r, i) => {',
+  '        const avg = Number(r[3]) || 0;',
+  '        const live = Number(r[4]) > 0 ? Number(r[4]) : avg;',
+  '        const prev = Number(r[5]) > 0 ? Number(r[5]) : live;',
+  '        return { id: "gs-stk-" + i, symbol: String(r[0]).toUpperCase(), name: String(r[1] || r[0]), shares: Number(r[2]) || 0, avgPrice: avg, currentPrice: live, prevClose: prev, history: [prev, live] };',
+  '      });',
+  '    } else {',
+  '      stocks = refreshLivePricesServer_(sh.stocks, targetCur);',
+  '    }',
+  '',
+  '    const allBdayVals = sh.birthdays.getDataRange().getValues();',
+  '    const bHeader = (allBdayVals[0] || []).map(h => String(h || "").toLowerCase());',
+  '    const hasNameDayCol = bHeader.some(h => h.indexOf("nameday") !== -1 || h.indexOf("menin") !== -1);',
+  '    const bdayRows = allBdayVals.slice(1).filter(r => r[0] && (r[1] || (hasNameDayCol && r[2])));',
+  '    const birthdays = bdayRows.map((r, i) => {',
+  '      const d = formatBirthDateCell_(r[1]);',
+  '      const nd = hasNameDayCol ? formatNameDayCell_(r[2]) : "";',
+  '      const tag = hasNameDayCol ? String(r[3] || "") : String(r[2] || "");',
+  '      const note = hasNameDayCol ? String(r[4] || "") : String(r[3] || "");',
+  '      return { id: "gs-bd-" + i, name: String(r[0]), date: d, nameDay: nd, tag, note };',
+  '    });',
+  '',
+  '    const feedRows = sh.feeds.getDataRange().getValues().slice(1).filter(r => r[0] && r[1]);',
+  '    const feeds = feedRows.map((r, i) => ({ id: "gs-fd-" + i, name: String(r[0]), url: String(r[1]) }));',
+  '    const cachedArticles = fetchRssItems_(feeds);',
+  '',
+  '    const taskRows = sh.tasks.getDataRange().getValues().slice(1).filter(r => r[0]);',
+  '    const tasks = taskRows.map((r, i) => ({ id: "gs-tsk-" + i, text: String(r[0]), done: Boolean(r[1]) }));',
+  '',
+  '    const savRows = sh.savings.getDataRange().getValues().slice(1).filter(r => r[0]);',
+  '    const savings = savRows.map((r, i) => ({',
+  '      id: "gs-sav-" + i,',
+  '      name: String(r[0]),',
+  '      principal: Number(r[1]) || 0,',
+  '      startDate: formatBirthDateCell_(r[2]),',
+  '      annualRate: Number(r[3]) || 0,',
+  '      compounding: String(r[4] || "monthly") === "simple" ? "simple" : "monthly",',
+  '      taxPct: Number(r[5]) || 0',
+  '    }));',
+  '',
+  '    const payload = {',
+  '      ok: true,',
+  '      stocks,',
+  '      savings,',
+  '      birthdays,',
+  '      feeds,',
+  '      cachedArticles,',
+  '      tasks,',
+  '      notes: metaMap.notes || "",',
+  '      links: metaMap.links ? JSON.parse(metaMap.links) : null',
+  '    };',
+  '    return makeOutput_(payload, cb);',
+  '  } catch (err) {',
+  '    return makeOutput_({ error: String(err && err.message ? err.message : err) }, cb);',
+  '  }',
+  '}',
+  '',
+  'function doPost(e) {',
+  '  try {',
+  '    if (!checkPin_(e)) return makeOutput_({ error: "Invalid PIN" });',
+  '    const rawBody = (e && e.postData && e.postData.contents) ? e.postData.contents : "{}";',
+  '    const data = JSON.parse(rawBody);',
+  '    const sh = setupSheets_();',
+  '    const targetCur = String(data.currency || "EUR").toUpperCase();',
+  '    const euPrefixMap = { VWCE: "ETR:VWCE", VUAA: "ETR:VUAA", SXR8: "ETR:SXR8", IWDA: "AMS:IWDA", VWRL: "AMS:VWRL", EUNL: "ETR:EUNL" };',
+  '',
+  '    sh.stocks.clearContents();',
+  '    sh.stocks.appendRow(["Ticker", "Name", "Shares", "AvgPrice", "LivePrice", "PrevClose"]);',
+  '    (data.stocks || []).forEach(s => {',
+  '      const fallbackPrice = Number(s.currentPrice) || Number(s.avgPrice) || 0;',
+  '      const rawSym = String(s.symbol || "").trim().toUpperCase();',
+  '      const gfSym = rawSym.indexOf(":") === -1 && euPrefixMap[rawSym] ? euPrefixMap[rawSym] : rawSym;',
+  '      sh.stocks.appendRow([gfSym, s.name || gfSym, Number(s.shares) || 0, Number(s.avgPrice) || 0, fallbackPrice, fallbackPrice]);',
+  '    });',
+  '',
+  '    sh.savings.clearContents();',
+  '    sh.savings.appendRow(["Name", "Principal", "StartDate_YYYY_MM_DD", "AnnualRatePct", "Compounding", "TaxPct"]);',
+  '    (data.savings || []).forEach(a => sh.savings.appendRow([a.name, Number(a.principal) || 0, a.startDate || "", Number(a.annualRate) || 0, a.compounding || "monthly", Number(a.taxPct) || 0]));',
+  '',
+  '    sh.birthdays.clearContents();',
+  '    sh.birthdays.appendRow(["Name", "BirthDate_YYYY_MM_DD", "NameDay_MM_DD", "Tag", "GiftNote"]);',
+  '    (data.birthdays || []).forEach(b => sh.birthdays.appendRow([b.name, b.date || "", b.nameDay ? ("\'" + b.nameDay) : "", b.tag || "", b.note || ""]));',
+  '',
+  '    sh.feeds.clearContents();',
+  '    sh.feeds.appendRow(["SiteName", "RSS_URL"]);',
+  '    (data.feeds || []).forEach(f => sh.feeds.appendRow([f.name, f.url]));',
+  '',
+  '    sh.tasks.clearContents();',
+  '    sh.tasks.appendRow(["Task", "Done"]);',
+  '    (data.tasks || []).forEach(t => sh.tasks.appendRow([t.text, Boolean(t.done)]));',
+  '',
+  '    sh.meta.clearContents();',
+  '    sh.meta.appendRow(["Key", "ValueJSON"]);',
+  '    sh.meta.appendRow(["currency", targetCur]);',
+  '    sh.meta.appendRow(["notes", data.notes || ""]);',
+  '    sh.meta.appendRow(["links", JSON.stringify(data.links || [])]);',
+  '',
+  '    const stocks = refreshLivePricesServer_(sh.stocks, targetCur);',
+  '    return makeOutput_({ ok: true, stocks });',
+  '  } catch (err) {',
+  '    return makeOutput_({ error: String(err && err.message ? err.message : err) });',
+  '  }',
+  '}'
+].join('\n');
+
+export async function copyAppsScriptCode() {
+  const ok = await copyTextToClipboard(APPS_SCRIPT_TEMPLATE);
+  showToast(
+    ok ? 'Apps Script copied! Paste it into Extensions → Apps Script.' : 'Could not copy automatically.',
+    ok ? 'success' : 'error'
+  );
+}
+
+export function jsonpRequest(url, timeoutMs = 14000) {
+  return new Promise((resolve, reject) => {
+    const cbName = `__pulseJsonp_${Date.now()}_${Math.floor(Math.random() * 10000)}`;
+    const script = document.createElement('script');
+    let settled = false;
+
+    const cleanup = () => {
+      if (script.parentNode) script.parentNode.removeChild(script);
+      try {
+        delete window[cbName];
+      } catch {
+        window[cbName] = undefined;
+      }
+    };
+
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      reject(new Error('JSONP request timed out'));
+    }, timeoutMs);
+
+    window[cbName] = (data) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      cleanup();
+      resolve(data);
+    };
+
+    script.onerror = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      cleanup();
+      reject(new Error('Could not reach Web App URL via JSONP'));
+    };
+
+    const sep = url.includes('?') ? '&' : '?';
+    script.src = `${url}${sep}callback=${encodeURIComponent(cbName)}`;
+    document.head.appendChild(script);
+  });
+}
+
+export function showSheetsDiag(message, testUrl = '') {
+  const box = document.getElementById('sheets-diag-box');
+  if (!box) return;
+  if (!message) {
+    box.classList.add('hidden');
+    box.innerHTML = '';
+    return;
+  }
+  box.classList.remove('hidden');
+  box.innerHTML = `
+    <p>${escapeHTML(message)}</p>
+    ${testUrl ? `<a href="${escapeHTML(testUrl)}" target="_blank" rel="noopener noreferrer" class="inline-block mt-1.5 font-semibold underline text-amber-700 dark:text-amber-300">Open Web App URL in new tab to verify ↗</a>` : ''}
+  `;
+}
+
+export function applyRemoteSheetData(data, includeAllTabs = true) {
+  const { state } = store;
+
+  if (Array.isArray(data.stocks) && data.stocks.length > 0) {
+    state.stocks = data.stocks.map((remoteStk) => {
+      const prev = state.stocks.find((s) => s.symbol.toUpperCase() === remoteStk.symbol.toUpperCase());
+      const hasServerHistory = Array.isArray(remoteStk.history) && remoteStk.history.length >= 2;
+      const hist = hasServerHistory
+        ? remoteStk.history
+        : (prev && Array.isArray(prev.history)
+          ? [...prev.history.slice(-6), remoteStk.currentPrice]
+          : [remoteStk.prevClose, remoteStk.currentPrice]);
+      return { ...remoteStk, history: hist };
+    });
+    store.liveQuoteSource = 'sheets';
+  }
+
+  if (includeAllTabs) {
+    if (Array.isArray(data.savings) && data.savings.length > 0) state.savings = data.savings;
+    if (Array.isArray(data.birthdays) && data.birthdays.length > 0) state.birthdays = data.birthdays;
+    if (Array.isArray(data.feeds) && data.feeds.length > 0) state.feeds = data.feeds;
+    if (Array.isArray(data.cachedArticles) && data.cachedArticles.length > 0) state.cachedArticles = data.cachedArticles;
+    if (Array.isArray(data.tasks) && data.tasks.length > 0) state.tasks = data.tasks;
+    if (typeof data.notes === 'string' && data.notes.length > 0) state.notes = data.notes;
+    if (Array.isArray(data.links) && data.links.length > 0) state.links = data.links;
+  }
+}
+
+export function updateDriveSyncStatusUI() {
+  const { state } = store;
+  const hasSheet = Boolean((state.settings.sheetsWebAppUrl || '').trim());
+  const badge = document.getElementById('gdrive-badge');
+  const dot = document.getElementById('sync-status-dot');
+  const lastSyncEl = document.getElementById('gdrive-last-sync');
+
+  if (badge) {
+    badge.textContent = hasSheet ? 'Sheet Connected' : 'Local Mode';
+    badge.className = hasSheet
+      ? 'px-2 py-0.5 text-[11px] font-semibold rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+      : 'px-2 py-0.5 text-[11px] font-semibold rounded-full bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400';
+  }
+  if (dot) {
+    dot.className = `w-2 h-2 rounded-full ${hasSheet ? 'bg-emerald-500' : 'bg-amber-400'}`;
+  }
+  if (lastSyncEl) {
+    lastSyncEl.textContent = state.settings.lastCloudSync
+      ? `Last cloud sync: ${new Date(state.settings.lastCloudSync).toLocaleString()}`
+      : 'Last cloud sync: Never';
+  }
+}
+
+export async function syncWithGoogleSheets(mode = 'pull', showModalFeedback = true) {
+  const { state } = store;
+  const urlInput = document.getElementById('input-sheets-url');
+  const pinInput = document.getElementById('input-sheets-pin');
+  const baseUrl = (urlInput && urlInput.value.trim()) || (state.settings.sheetsWebAppUrl || '').trim();
+  const pin = (pinInput && pinInput.value.trim()) || (state.settings.sheetsPin || '').trim();
+
+  if (!baseUrl) {
+    showToast('Paste your Google Apps Script Web App URL in Drive Sync first.', 'error');
+    return;
+  }
+  if (baseUrl.includes('/dev')) {
+    const msg = 'You pasted the Test URL (/dev). Please deploy as a Web App and paste the URL ending in /exec.';
+    showSheetsDiag(msg);
+    showToast(msg, 'error');
+    return;
+  }
+  if (!baseUrl.includes('script.google.com/macros/s/') || !baseUrl.includes('/exec')) {
+    const msg = 'Invalid URL format. It must look like: https://script.google.com/macros/s/.../exec';
+    showSheetsDiag(msg);
+    showToast(msg, 'error');
+    return;
+  }
+
+  state.settings.sheetsWebAppUrl = baseUrl;
+  state.settings.sheetsPin = pin;
+  saveState();
+  showSheetsDiag('');
+
+  const queryParts = [`currency=${encodeURIComponent(getTargetCurrencyISO())}`];
+  if (pin) queryParts.push(`pin=${encodeURIComponent(pin)}`);
+  const endpoint = `${baseUrl}${baseUrl.includes('?') ? '&' : '?'}${queryParts.join('&')}`;
+
+  try {
+    if (showModalFeedback) {
+      showToast(
+        mode === 'push' ? 'Saving database to Google Sheets...' : 'Pulling live prices & database from Google Sheets...',
+        'info'
+      );
+    }
+
+    if (mode === 'push') {
+      const payloadBody = JSON.stringify({
+        currency: getTargetCurrencyISO(),
+        stocks: state.stocks,
+        savings: state.savings,
+        birthdays: state.birthdays,
+        feeds: state.feeds,
+        tasks: state.tasks,
+        notes: state.notes,
+        links: state.links
+      });
+
+      let pushedWithCors = false;
+      try {
+        const res = await fetch(endpoint, {
+          method: 'POST',
+          redirect: 'follow',
+          credentials: 'omit',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: payloadBody
+        });
+        const data = await res.json();
+        if (data.error) throw new Error(data.error);
+        applyRemoteSheetData(data, false);
+        pushedWithCors = true;
+      } catch (corsErr) {
+        await fetch(endpoint, {
+          method: 'POST',
+          mode: 'no-cors',
+          credentials: 'omit',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: payloadBody
+        });
+
+        await new Promise((r) => setTimeout(r, 2000));
+        try {
+          const liveData = await jsonpRequest(endpoint);
+          if (liveData && liveData.error) throw new Error(liveData.error);
+          if (liveData) applyRemoteSheetData(liveData, false);
+          pushedWithCors = true;
+        } catch (jsonpErr) {
+          state.settings.lastCloudSync = new Date().toISOString();
+          saveState();
+          updateDriveSyncStatusUI();
+          showSheetsDiag(
+            'Sent your data to Google Sheets! Check your Sheet tabs, or re-deploy the latest Apps Script above (with "Who has access: Anyone") so live data pulls back automatically.',
+            endpoint
+          );
+          if (showModalFeedback) showToast('Sent to Sheet! Check your Google Sheet.', 'info');
+          return;
+        }
+      }
+
+      if (pushedWithCors) {
+        state.settings.lastCloudSync = new Date().toISOString();
+        saveState();
+        onRenderStocksCallback();
+        updateDriveSyncStatusUI();
+        if (showModalFeedback) showToast('Saved to Google Sheet & updated live prices!', 'success');
+      }
+    } else {
+      let data = null;
+      try {
+        const res = await fetch(endpoint, { method: 'GET', redirect: 'follow', credentials: 'omit' });
+        data = await res.json();
+      } catch (fetchErr) {
+        data = await jsonpRequest(endpoint);
+      }
+
+      if (!data || data.error) throw new Error((data && data.error) || 'Empty response from Google Sheets');
+
+      applyRemoteSheetData(data, true);
+      state.settings.lastCloudSync = new Date().toISOString();
+      saveState();
+      onRenderAllCallback();
+      if (showModalFeedback) showToast('Synced live prices & data from Google Sheets!', 'success');
+    }
+  } catch (err) {
+    console.error('Google Sheets sync error:', err);
+    showSheetsDiag(
+      'Could not connect to your Google Sheet Web App. Check: 1) In Apps Script Deploy settings, "Who has access" (Kto má prístup) MUST be "Anyone" (Ktokoľvek). 2) Re-copy the Apps Script above and deploy a New Version.',
+      endpoint
+    );
+    if (showModalFeedback) showToast(err.message || 'Could not reach Google Sheets Web App URL.', 'error');
+  }
+}
