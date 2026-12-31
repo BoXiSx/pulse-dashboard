@@ -3,7 +3,7 @@
 import { store, saveState } from '../state.js';
 import { escapeHTML, showToast, normalizeBirthDate, normalizeMonthDay } from '../utils.js';
 import { openModal } from '../ui.js';
-import { syncWithGoogleSheets } from '../sheets-api.js';
+import { scheduleSheetsPush } from '../sheets-api.js';
 
 export const SK_NAME_DAYS = {
   alexandra: '01-02', sandra: '01-02', karina: '01-02', daniela: '01-03', andrea: '01-05',
@@ -264,7 +264,5 @@ export function deleteBirthday(id) {
   saveState();
   renderBirthdays();
   showToast('Friend removed.', 'info');
-  if ((store.state.settings.sheetsWebAppUrl || '').trim()) {
-    syncWithGoogleSheets('push', false);
-  }
+  scheduleSheetsPush();
 }

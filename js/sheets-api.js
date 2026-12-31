@@ -199,11 +199,43 @@ export const APPS_SCRIPT_TEMPLATE = [
   '  }',
   '}',
   '',
+  'function decodeResponseText_(res) {',
+  '  const headers = res.getAllHeaders ? res.getAllHeaders() : res.getHeaders();',
+  '  let ct = "";',
+  '  Object.keys(headers || {}).forEach(k => {',
+  '    if (String(k).toLowerCase() === "content-type") ct = String(headers[k] || "");',
+  '  });',
+  '  let charset = "";',
+  '  const ctMatch = ct.match(/charset\\s*=\\s*["\']?([^"\';\\s]+)/i);',
+  '  if (ctMatch) charset = ctMatch[1].trim();',
+  '  if (!charset) {',
+  '    const headAscii = res.getContentText("ISO-8859-1").slice(0, 300);',
+  '    const xmlMatch = headAscii.match(/encoding\\s*=\\s*["\']([^"\']+)["\']/i);',
+  '    if (xmlMatch) charset = xmlMatch[1].trim();',
+  '  }',
+  '  charset = charset || "UTF-8";',
+  '  let text = "";',
+  '  try {',
+  '    text = res.getContentText(charset);',
+  '  } catch (e) {',
+  '    text = res.getContentText("UTF-8");',
+  '  }',
+  '  return text.replace(/(<\\?xml[^>]*encoding\\s*=\\s*["\'])[^"\']+(["\'])/i, "$1UTF-8$2");',
+  '}',
+  '',
+  'function writeSheetRows_(sheet, rows) {',
+  '  sheet.clearContents();',
+  '  if (rows && rows.length && rows[0].length) {',
+  '    sheet.getRange(1, 1, rows.length, rows[0].length).setValues(rows);',
+  '  }',
+  '}',
+  '',
   'function fetchRssItems_(feeds) {',
   '  const articles = [];',
   '  feeds.forEach(f => {',
   '    try {',
-  '      const xml = UrlFetchApp.fetch(f.url, { muteHttpExceptions: true }).getContentText();',
+  '      const res = UrlFetchApp.fetch(f.url, { muteHttpExceptions: true });',
+  '      const xml = decodeResponseText_(res);',
   '      const doc = XmlService.parse(xml);',
   '      const root = doc.getRootElement();',
   '      const channel = root.getChild("channel");',
@@ -300,49 +332,54 @@ export const APPS_SCRIPT_TEMPLATE = [
   '}',
   '',
   'function doPost(e) {',
+  '  const lock = LockService.getScriptLock();',
   '  try {',
   '    if (!checkPin_(e)) return makeOutput_({ error: "Invalid PIN" });',
+  '    lock.waitLock(15000);',
   '    const rawBody = (e && e.postData && e.postData.contents) ? e.postData.contents : "{}";',
   '    const data = JSON.parse(rawBody);',
   '    const sh = setupSheets_();',
   '    const targetCur = String(data.currency || "EUR").toUpperCase();',
   '    const euPrefixMap = { VWCE: "ETR:VWCE", VUAA: "ETR:VUAA", SXR8: "ETR:SXR8", IWDA: "AMS:IWDA", VWRL: "AMS:VWRL", EUNL: "ETR:EUNL" };',
   '',
-  '    sh.stocks.clearContents();',
-  '    sh.stocks.appendRow(["Ticker", "Name", "Shares", "AvgPrice", "LivePrice", "PrevClose"]);',
+  '    const stockRows = [["Ticker", "Name", "Shares", "AvgPrice", "LivePrice", "PrevClose"]];',
   '    (data.stocks || []).forEach(s => {',
   '      const fallbackPrice = Number(s.currentPrice) || Number(s.avgPrice) || 0;',
   '      const rawSym = String(s.symbol || "").trim().toUpperCase();',
   '      const gfSym = rawSym.indexOf(":") === -1 && euPrefixMap[rawSym] ? euPrefixMap[rawSym] : rawSym;',
-  '      sh.stocks.appendRow([gfSym, s.name || gfSym, Number(s.shares) || 0, Number(s.avgPrice) || 0, fallbackPrice, fallbackPrice]);',
+  '      stockRows.push([gfSym, s.name || gfSym, Number(s.shares) || 0, Number(s.avgPrice) || 0, fallbackPrice, fallbackPrice]);',
   '    });',
+  '    writeSheetRows_(sh.stocks, stockRows);',
   '',
-  '    sh.savings.clearContents();',
-  '    sh.savings.appendRow(["Name", "Principal", "StartDate_YYYY_MM_DD", "AnnualRatePct", "Compounding", "TaxPct"]);',
-  '    (data.savings || []).forEach(a => sh.savings.appendRow([a.name, Number(a.principal) || 0, a.startDate || "", Number(a.annualRate) || 0, a.compounding || "monthly", Number(a.taxPct) || 0]));',
+  '    const savingsRows = [["Name", "Principal", "StartDate_YYYY_MM_DD", "AnnualRatePct", "Compounding", "TaxPct"]];',
+  '    (data.savings || []).forEach(a => savingsRows.push([a.name, Number(a.principal) || 0, a.startDate || "", Number(a.annualRate) || 0, a.compounding || "monthly", Number(a.taxPct) || 0]));',
+  '    writeSheetRows_(sh.savings, savingsRows);',
   '',
-  '    sh.birthdays.clearContents();',
-  '    sh.birthdays.appendRow(["Name", "BirthDate_YYYY_MM_DD", "NameDay_MM_DD", "Tag", "GiftNote"]);',
-  '    (data.birthdays || []).forEach(b => sh.birthdays.appendRow([b.name, b.date || "", b.nameDay ? ("\'" + b.nameDay) : "", b.tag || "", b.note || ""]));',
+  '    const birthdayRows = [["Name", "BirthDate_YYYY_MM_DD", "NameDay_MM_DD", "Tag", "GiftNote"]];',
+  '    (data.birthdays || []).forEach(b => birthdayRows.push([b.name, b.date || "", b.nameDay ? ("\'" + b.nameDay) : "", b.tag || "", b.note || ""]));',
+  '    writeSheetRows_(sh.birthdays, birthdayRows);',
   '',
-  '    sh.feeds.clearContents();',
-  '    sh.feeds.appendRow(["SiteName", "RSS_URL"]);',
-  '    (data.feeds || []).forEach(f => sh.feeds.appendRow([f.name, f.url]));',
+  '    const feedRows = [["SiteName", "RSS_URL"]];',
+  '    (data.feeds || []).forEach(f => feedRows.push([f.name, f.url]));',
+  '    writeSheetRows_(sh.feeds, feedRows);',
   '',
-  '    sh.tasks.clearContents();',
-  '    sh.tasks.appendRow(["Task", "Done"]);',
-  '    (data.tasks || []).forEach(t => sh.tasks.appendRow([t.text, Boolean(t.done)]));',
+  '    const taskRows = [["Task", "Done"]];',
+  '    (data.tasks || []).forEach(t => taskRows.push([t.text, Boolean(t.done)]));',
+  '    writeSheetRows_(sh.tasks, taskRows);',
   '',
-  '    sh.meta.clearContents();',
-  '    sh.meta.appendRow(["Key", "ValueJSON"]);',
-  '    sh.meta.appendRow(["currency", targetCur]);',
-  '    sh.meta.appendRow(["notes", data.notes || ""]);',
-  '    sh.meta.appendRow(["links", JSON.stringify(data.links || [])]);',
+  '    writeSheetRows_(sh.meta, [',
+  '      ["Key", "ValueJSON"],',
+  '      ["currency", targetCur],',
+  '      ["notes", data.notes || ""],',
+  '      ["links", JSON.stringify(data.links || [])]',
+  '    ]);',
   '',
   '    const stocks = refreshLivePricesServer_(sh.stocks, targetCur);',
   '    return makeOutput_({ ok: true, stocks });',
   '  } catch (err) {',
   '    return makeOutput_({ error: String(err && err.message ? err.message : err) });',
+  '  } finally {',
+  '    try { lock.releaseLock(); } catch (e) {}',
   '  }',
   '}'
 ].join('\n');
@@ -465,7 +502,52 @@ export function updateDriveSyncStatusUI() {
   }
 }
 
-export async function syncWithGoogleSheets(mode = 'pull', showModalFeedback = true) {
+let pendingPushTimer = null;
+let hasPendingPush = false;
+let syncQueue = Promise.resolve();
+
+function enqueueSheetsSync(mode, showModalFeedback) {
+  syncQueue = syncQueue
+    .catch(() => {})
+    .then(() => runSyncWithGoogleSheets(mode, showModalFeedback));
+  return syncQueue;
+}
+
+export function scheduleSheetsPush(delayMs = 900) {
+  if (!(store.state.settings.sheetsWebAppUrl || '').trim()) return;
+  hasPendingPush = true;
+  if (pendingPushTimer) clearTimeout(pendingPushTimer);
+  pendingPushTimer = setTimeout(() => {
+    pendingPushTimer = null;
+    if (!hasPendingPush) return;
+    hasPendingPush = false;
+    enqueueSheetsSync('push', false);
+  }, delayMs);
+}
+
+export function syncWithGoogleSheets(mode = 'pull', showModalFeedback = true) {
+  if (mode === 'push') {
+    if (pendingPushTimer) {
+      clearTimeout(pendingPushTimer);
+      pendingPushTimer = null;
+    }
+    hasPendingPush = false;
+    return enqueueSheetsSync('push', showModalFeedback);
+  }
+
+  // Always flush any pending local edits BEFORE pulling so recent deletes/adds aren't overwritten
+  if (hasPendingPush || pendingPushTimer) {
+    if (pendingPushTimer) {
+      clearTimeout(pendingPushTimer);
+      pendingPushTimer = null;
+    }
+    hasPendingPush = false;
+    enqueueSheetsSync('push', false);
+  }
+  return enqueueSheetsSync('pull', showModalFeedback);
+}
+
+async function runSyncWithGoogleSheets(mode = 'pull', showModalFeedback = true) {
   const { state } = store;
   const urlInput = document.getElementById('input-sheets-url');
   const pinInput = document.getElementById('input-sheets-pin');

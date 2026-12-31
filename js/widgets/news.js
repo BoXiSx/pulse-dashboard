@@ -2,7 +2,7 @@
 
 import { store, saveState } from '../state.js';
 import { escapeHTML, showToast, timeAgo } from '../utils.js';
-import { syncWithGoogleSheets } from '../sheets-api.js';
+import { syncWithGoogleSheets, scheduleSheetsPush } from '../sheets-api.js';
 
 export function renderNews() {
   const { state } = store;
@@ -84,14 +84,16 @@ export function renderFeedsManageList() {
 }
 
 export function deleteFeed(id) {
+  const removed = store.state.feeds.find((f) => f.id === id);
   store.state.feeds = store.state.feeds.filter((f) => f.id !== id);
+  if (removed) {
+    store.state.cachedArticles = (store.state.cachedArticles || []).filter((a) => a.source !== removed.name);
+  }
   saveState();
   renderFeedsManageList();
   renderNews();
   showToast('Site removed.', 'info');
-  if ((store.state.settings.sheetsWebAppUrl || '').trim()) {
-    syncWithGoogleSheets('push', false);
-  }
+  scheduleSheetsPush();
 }
 
 export async function fetchAllNews(silent = false) {

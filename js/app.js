@@ -19,6 +19,7 @@ import {
   copyAppsScriptCode,
   showSheetsDiag,
   syncWithGoogleSheets,
+  scheduleSheetsPush,
   updateDriveSyncStatusUI
 } from './sheets-api.js';
 import {
@@ -322,7 +323,7 @@ function initDashboard() {
     closeAllModals();
     showToast(`Saved ${symbol}!`, 'success');
     if ((store.state.settings.sheetsWebAppUrl || '').trim()) {
-      syncWithGoogleSheets('push', false);
+      scheduleSheetsPush();
     } else if (isNaN(manualPrice)) {
       refreshStocks(true);
     }
@@ -369,9 +370,7 @@ function initDashboard() {
     renderSavings();
     closeAllModals();
     showToast(`Saved ${name}!`, 'success');
-    if ((store.state.settings.sheetsWebAppUrl || '').trim()) {
-      syncWithGoogleSheets('push', false);
-    }
+    scheduleSheetsPush();
   });
 
   // Savings Top Up / Withdraw actions
@@ -417,9 +416,7 @@ function initDashboard() {
         : `Added money to ${acc.name} — monthly interest now grows on the new balance!`,
       'success'
     );
-    if ((store.state.settings.sheetsWebAppUrl || '').trim()) {
-      syncWithGoogleSheets('push', false);
-    }
+    scheduleSheetsPush();
   });
 
   // News actions
@@ -441,7 +438,7 @@ function initDashboard() {
     renderNews();
     showToast(`Added ${name} to watched sites!`, 'success');
     if ((store.state.settings.sheetsWebAppUrl || '').trim()) {
-      syncWithGoogleSheets('push', false);
+      scheduleSheetsPush();
     } else {
       fetchAllNews(true);
     }
@@ -494,9 +491,7 @@ function initDashboard() {
       renderBirthdays();
       closeAllModals();
       showToast(`Imported ${found.length} friends from Contacts!`, 'success');
-      if ((store.state.settings.sheetsWebAppUrl || '').trim()) {
-        syncWithGoogleSheets('push', false);
-      }
+      scheduleSheetsPush();
     };
     reader.readAsText(file);
   });
@@ -512,9 +507,7 @@ function initDashboard() {
     renderBirthdays();
     closeAllModals();
     showToast(`Imported ${found.length} friends!`, 'success');
-    if ((store.state.settings.sheetsWebAppUrl || '').trim()) {
-      syncWithGoogleSheets('push', false);
-    }
+    scheduleSheetsPush();
   });
 
   document.getElementById('form-birthday').addEventListener('submit', (e) => {
@@ -553,9 +546,7 @@ function initDashboard() {
     renderBirthdays();
     closeAllModals();
     showToast(`Saved ${name}!`, 'success');
-    if ((store.state.settings.sheetsWebAppUrl || '').trim()) {
-      syncWithGoogleSheets('push', false);
-    }
+    scheduleSheetsPush();
   });
 
   // Tasks actions

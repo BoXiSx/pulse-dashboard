@@ -3,7 +3,7 @@
 import { store, saveState } from '../state.js';
 import { escapeHTML, showToast, formatMoney, normalizeBirthDate } from '../utils.js';
 import { openModal } from '../ui.js';
-import { syncWithGoogleSheets } from '../sheets-api.js';
+import { scheduleSheetsPush } from '../sheets-api.js';
 
 function addMonthsClamped(year, monthIndex, day, monthsToAdd) {
   const targetMonthTotal = year * 12 + monthIndex + monthsToAdd;
@@ -367,7 +367,5 @@ export function deleteSavings(id) {
   saveState();
   renderSavings();
   showToast('Savings account removed.', 'info');
-  if ((store.state.settings.sheetsWebAppUrl || '').trim()) {
-    syncWithGoogleSheets('push', false);
-  }
+  scheduleSheetsPush();
 }

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pulse-pwa-v2';
+const CACHE_NAME = 'pulse-pwa-v3';
 
 const APP_SHELL_ASSETS = [
   './',

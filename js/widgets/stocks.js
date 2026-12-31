@@ -10,7 +10,7 @@ import {
   createSparklineSVG
 } from '../utils.js';
 import { openModal, closeAllModals } from '../ui.js';
-import { syncWithGoogleSheets } from '../sheets-api.js';
+import { syncWithGoogleSheets, scheduleSheetsPush } from '../sheets-api.js';
 import { updateWealthSummary } from './savings.js';
 
 export function renderStocks() {
@@ -298,9 +298,7 @@ export function deleteStock(id) {
   saveState();
   renderStocks();
   showToast('Position removed.', 'info');
-  if ((store.state.settings.sheetsWebAppUrl || '').trim()) {
-    syncWithGoogleSheets('push', false);
-  }
+  scheduleSheetsPush();
 }
 
 export function buildBulkStockRowHTML(stock = {}) {
