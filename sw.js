@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pulse-pwa-v4';
+const CACHE_NAME = 'pulse-pwa-v5';
 
 const APP_SHELL_ASSETS = [
   './',
@@ -87,10 +87,10 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Same-origin navigation: network-first with index.html fallback so ?sheet=... links work offline too
+  // Same-origin navigation: network-first with ETag revalidation and index.html offline fallback
   if (request.mode === 'navigate') {
     event.respondWith(
-      fetch(request)
+      fetch(request, { cache: 'no-cache' })
         .then((response) => {
           if (response && response.ok) {
             const copy = response.clone();
@@ -103,9 +103,9 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Same-origin app shell assets: network-first so GitHub Pages updates appear immediately, falling back to cache offline
+  // Same-origin app shell assets: network-first with ETag revalidation so deploys never serve mismatched HTML/JS
   event.respondWith(
-    fetch(request)
+    fetch(request, { cache: 'no-cache' })
       .then((response) => {
         if (response && response.ok) {
           const copy = response.clone();

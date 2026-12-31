@@ -182,13 +182,11 @@ export function renderSavings() {
   updateWealthSummary();
 
   const accounts = store.state.savings || [];
+  listEl.classList.remove('hidden');
   if (!accounts.length) {
-    listEl.classList.add('hidden');
     listEl.innerHTML = '';
     return;
   }
-
-  listEl.classList.remove('hidden');
 
   listEl.innerHTML = accounts.map((acc) => {
     const calc = calculateSavingsBalance(acc);
