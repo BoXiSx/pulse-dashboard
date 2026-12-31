@@ -33,10 +33,12 @@ import {
   applyImportedStocks
 } from './widgets/stocks.js';
 import {
+  calculateSavingsBalance,
   renderSavings,
-  toggleSavingsBreakdown,
   updateSavingsModalPreview,
   openSavingsModal,
+  updateSavingsTopUpPreview,
+  openSavingsTopUpModal,
   deleteSavings
 } from './widgets/savings.js';
 import {
@@ -86,8 +88,8 @@ Object.assign(window, {
   openStockModal,
   deleteStock,
   addPresetStockRow,
-  toggleSavingsBreakdown,
   openSavingsModal,
+  openSavingsTopUpModal,
   deleteSavings,
   setNewsFilter,
   deleteFeed,
@@ -361,13 +363,60 @@ function initDashboard() {
     } else {
       const newId = `sav-${Date.now()}`;
       store.state.savings.push({ id: newId, name, principal, startDate, annualRate, compounding, taxPct });
-      store.expandedSavingsIds.add(newId);
     }
 
     saveState();
     renderSavings();
     closeAllModals();
     showToast(`Saved ${name}!`, 'success');
+    if ((store.state.settings.sheetsWebAppUrl || '').trim()) {
+      syncWithGoogleSheets('push', false);
+    }
+  });
+
+  // Savings Top Up / Withdraw actions
+  ['topup-type', 'topup-amount', 'topup-date', 'topup-include-partial'].forEach((fieldId) => {
+    const el = document.getElementById(fieldId);
+    if (el) {
+      el.addEventListener('input', updateSavingsTopUpPreview);
+      el.addEventListener('change', updateSavingsTopUpPreview);
+    }
+  });
+
+  document.getElementById('form-savings-topup').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const id = document.getElementById('topup-savings-id').value;
+    const acc = (store.state.savings || []).find((a) => a.id === id);
+    if (!acc) return;
+
+    const type = document.getElementById('topup-type').value;
+    const rawAmt = Math.max(0, parseFloat(document.getElementById('topup-amount').value) || 0);
+    if (rawAmt <= 0) {
+      showToast('Enter an amount greater than 0.', 'error');
+      return;
+    }
+
+    const dateStr = normalizeBirthDate(document.getElementById('topup-date').value);
+    if (!dateStr) return;
+
+    const includePartial = document.getElementById('topup-include-partial').checked;
+    const calc = calculateSavingsBalance(acc, dateStr);
+    const baseBefore = calc.currentBalance + (includePartial ? calc.partialInterest : 0);
+    const delta = type === 'withdraw' ? -rawAmt : rawAmt;
+    const newBalance = Math.max(0, Number((baseBefore + delta).toFixed(2)));
+
+    acc.principal = newBalance;
+    acc.startDate = dateStr;
+
+    saveState();
+    renderSavings();
+    closeAllModals();
+    showToast(
+      type === 'withdraw'
+        ? `Updated ${acc.name} after withdrawal!`
+        : `Added money to ${acc.name} — monthly interest now grows on the new balance!`,
+      'success'
+    );
     if ((store.state.settings.sheetsWebAppUrl || '').trim()) {
       syncWithGoogleSheets('push', false);
     }

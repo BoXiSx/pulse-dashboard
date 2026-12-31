@@ -151,8 +151,7 @@ export const store = {
   activeNewsFilter: 'All',
   activeCelebrationFilter: 'all', // 'all' | 'birthday' | 'nameday'
   nameDayManuallyEdited: false,
-  liveQuoteSource: 'none', // 'none' | 'sheets' | 'yahoo' | 'finnhub'
-  expandedSavingsIds: new Set()
+  liveQuoteSource: 'none' // 'none' | 'sheets' | 'yahoo' | 'finnhub'
 };
 
 export function saveState() {

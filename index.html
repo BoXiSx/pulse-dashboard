@@ -502,6 +502,50 @@
       </form>
     </div>
 
+    <!-- MODAL 1C: TOP UP / WITHDRAW SAVINGS ACCOUNT -->
+    <div id="modal-savings-topup" class="modal-card hidden w-full max-w-md rounded-3xl bg-white dark:bg-canvas-card border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden">
+      <div class="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+        <h3 id="modal-topup-title" class="text-base font-bold">Add / Withdraw Money</h3>
+        <button type="button" class="btn-close-modal p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <form id="form-savings-topup" class="p-6 space-y-4">
+        <input type="hidden" id="topup-savings-id" />
+        <p class="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+          Keeps all interest you have already earned and rolls your updated balance forward from the date below — without faking past interest on the new deposit.
+        </p>
+        <div class="grid grid-cols-3 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1.5">Action</label>
+            <select id="topup-type" class="w-full px-2.5 py-2.5 rounded-xl text-sm bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 focus:ring-2 focus:ring-emerald-500 focus:outline-none">
+              <option value="deposit">+ Deposit</option>
+              <option value="withdraw">− Withdraw</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1.5">Amount</label>
+            <input id="topup-amount" type="number" step="any" min="0.01" required placeholder="500" class="w-full px-3 py-2.5 rounded-xl text-sm bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 focus:ring-2 focus:ring-emerald-500 focus:outline-none" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1.5">Date</label>
+            <input id="topup-date" type="date" required class="w-full px-2.5 py-2.5 rounded-xl text-sm bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 focus:ring-2 focus:ring-emerald-500 focus:outline-none" />
+          </div>
+        </div>
+        <label id="topup-partial-wrap" class="hidden flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300 cursor-pointer">
+          <input id="topup-include-partial" type="checkbox" checked class="w-4 h-4 accent-emerald-600 rounded" />
+          <span>Keep pro-rated interest earned so far this month</span>
+        </label>
+        <div id="topup-preview" class="p-3 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 text-xs text-emerald-700 dark:text-emerald-300 space-y-1">
+          Enter an amount to preview your new balance.
+        </div>
+        <div class="pt-1 flex justify-end gap-2">
+          <button type="button" class="btn-close-modal px-4 py-2.5 rounded-xl text-sm font-medium bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 transition">Cancel</button>
+          <button type="submit" class="px-5 py-2.5 rounded-xl text-sm font-semibold bg-emerald-600 hover:bg-emerald-500 text-white shadow-md shadow-emerald-500/20 transition">Update Balance</button>
+        </div>
+      </form>
+    </div>
+
     <!-- MODAL 2: ADD / EDIT FRIEND (BIRTHDAY & NAME DAY) -->
     <div id="modal-birthday" class="modal-card hidden w-full max-w-md rounded-3xl bg-white dark:bg-canvas-card border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden">
       <div class="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
