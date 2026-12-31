@@ -162,13 +162,8 @@ export function updateWealthSummary() {
     plEl.className = `font-semibold tabular-nums ${plUp ? 'text-emerald-500' : 'text-rose-500'}`;
   }
 
-  const badgeEl = document.getElementById('savings-subtotal-badge');
   const footerSavingsRow = document.getElementById('footer-savings-row');
   if (hasSavings) {
-    if (badgeEl) {
-      badgeEl.classList.remove('hidden');
-      badgeEl.textContent = `${formatMoney(savingsValue)} (${formatMoney(savingsInterest, true)})`;
-    }
     if (footerSavingsRow) {
       footerSavingsRow.classList.remove('hidden');
       document.getElementById('footer-savings-total').textContent = formatMoney(savingsValue);
@@ -176,7 +171,6 @@ export function updateWealthSummary() {
       document.getElementById('footer-combined-total').textContent = formatMoney(combinedTotal);
     }
   } else {
-    if (badgeEl) badgeEl.classList.add('hidden');
     if (footerSavingsRow) footerSavingsRow.classList.add('hidden');
   }
 }
@@ -189,13 +183,12 @@ export function renderSavings() {
 
   const accounts = store.state.savings || [];
   if (!accounts.length) {
-    listEl.innerHTML = `
-      <div class="px-5 py-4 text-center text-xs text-slate-400">
-        No savings accounts yet. Click <strong>+ Add Savings</strong> to track a fixed-rate savings account that updates automatically each month.
-      </div>
-    `;
+    listEl.classList.add('hidden');
+    listEl.innerHTML = '';
     return;
   }
+
+  listEl.classList.remove('hidden');
 
   listEl.innerHTML = accounts.map((acc) => {
     const calc = calculateSavingsBalance(acc);
